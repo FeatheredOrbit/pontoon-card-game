@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="pontoon-card-game/pontoon-card-game.vcxproj" />
+  <Project Path="pontoon-card-game/pontoon-card-game.vcxproj" Id="02c2b1f9-2f5a-460c-8655-08532472c646" />
 </Solution>

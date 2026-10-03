@@ -1,20 +1,65 @@
-// pontoon-card-game.cpp : Questo file contiene la funzione 'main', in cui inizia e termina l'esecuzione del programma.
-//
-
 #include <iostream>
+#include <string_view>
+
+namespace TextStuff {
+    constexpr std::string_view MenuText = R"(
+    Welcome to Pontoon or however you spell it!
+
+    A: New Game
+    B: Help
+    C: About
+    D: Exit Game
+
+    Please input your choice: )";
+
+    constexpr std::string_view InvalidMenuText = R"(
+    Provided input is invalid.
+    Please input your choice: )";
+}
+
+// Function declarations.
+static void menu();
 
 int main()
 {
-    std::cout << "Hello World!\n";
+    menu();
+
+    return 0;
 }
 
-// Per eseguire il programma: CTRL+F5 oppure Debug > Avvia senza eseguire debug
-// Per eseguire il debug del programma: F5 oppure Debug > Avvia debug
+static void menu() 
+{
+    // Choice made by the user in the menu.
+    std::string menu_choice;
 
-// Suggerimenti per iniziare: 
-//   1. Usare la finestra Esplora soluzioni per aggiungere/gestire i file
-//   2. Usare la finestra Team Explorer per connettersi al controllo del codice sorgente
-//   3. Usare la finestra di output per visualizzare l'output di compilazione e altri messaggi
-//   4. Usare la finestra Elenco errori per visualizzare gli errori
-//   5. Passare a Progetto > Aggiungi nuovo elemento per creare nuovi file di codice oppure a Progetto > Aggiungi elemento esistente per aggiungere file di codice esistenti al progetto
-//   6. Per aprire di nuovo questo progetto in futuro, passare a File > Apri > Progetto e selezionare il file con estensione sln
+    std::cout << TextStuff::MenuText;
+
+    // Loop until a valid option is given.
+    while (true) {
+
+        std::cin >> menu_choice;
+
+        // I could technically make the string uppercase and that way have to only compare to the upper case letters rather than 
+        // both upper and lower case, but oh god, just look up how to make a string upper case, I think it's easier to read 
+        // doing it like this.
+        if (menu_choice == "a" || menu_choice == "A") {
+            std::cout << "New Game"; // Todo
+        }
+        else if (menu_choice == "b" || menu_choice == "B") {
+            std::cout << "Help"; // Todo
+        }
+        else if (menu_choice == "c" || menu_choice == "C") {
+            std::cout << "About"; // Todo
+        }
+        else if (menu_choice == "d" || menu_choice == "D") {
+            return;
+        }
+        else {
+            
+            std::cout << TextStuff::InvalidMenuText;
+
+        }
+
+    }
+
+}
