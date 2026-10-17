@@ -5,6 +5,7 @@
 #include <string_view>
 #include <algorithm>
 #include <random>
+#include <utility>
 
 // Namespace to store text to easily find everything.
 namespace TextStuff {
@@ -25,6 +26,7 @@ namespace TextStuff {
 
 struct Card {
 
+    // Apparently suits aren't important in blackjack, but I guess I'll have them anyway.
     enum Suits {
         Spades,
         Hearts,
@@ -46,29 +48,72 @@ struct Card {
 
     Card(Suits s, Face f, uint8_t v) : suit(s), face(f), value(v) {}
 
+    // Member function that returns a string to print out based on the enum value of the suit.
+    std::string getSuit() {
+        switch (suit) {
+        case Spades:
+            return "Spades";
+
+        case Hearts:
+            return "Hearts";
+
+        case Diamonds:
+            return "Diamonds";
+
+        case Clubs:
+            return "Clubs";
+        }
+    }
+
+    // Member function that returns a string to print out based on the enum value of the face.
+    std::string getFace() {
+        switch (face) {
+        case NumberedCard:
+            // In case of a numbered card we print the number rather than the name of the face.
+            return std::to_string(getValue());
+
+        case Ace:
+            return "Ace";
+
+        case Jack:
+            return "Jack";
+
+        case Queen:
+            return "Queen";
+
+        case King:
+            return "King";
+        }
+    }
+
+    // Member function used to cast the value to an integer and return it.
     int getValue() {
         return static_cast<int>(value);
     }
 };
 
+// Make deck global so I don't have to pass it around functions like ping pong.
+std::vector<Card> deck;
+
 // Convenience array to be able to generate the deck with less code.
-constexpr std::array<Card::Suits, 4> suitsList = { 
-    Card::Suits::Spades, 
-    Card::Suits::Hearts, 
+constexpr std::array<Card::Suits, 4> suitsList = {
+    Card::Suits::Spades,
+    Card::Suits::Hearts,
     Card::Suits::Diamonds,
-    Card::Suits::Clubs 
+    Card::Suits::Clubs
 };
-constexpr std::array<Card::Face, 5> cardFaceList = { 
-    Card::Face::NumberedCard, 
+constexpr std::array<Card::Face, 5> cardFaceList = {
+    Card::Face::NumberedCard,
     Card::Face::Ace,
-    Card::Face::Jack, 
-    Card::Face::Queen, 
-    Card::Face::King 
+    Card::Face::Jack,
+    Card::Face::Queen,
+    Card::Face::King
 };
 
 // Function declarations.
 static void menu();
 static void new_game();
+static void game_loop();
 
 int main()
 {
@@ -118,8 +163,6 @@ static void menu()
 // Function that creates a deck of cards and shuffles it.
 static void new_game() {
 
-    std::vector<Card> deck;
-
     // Iterate over all existing suits.
     for (Card::Suits suit : suitsList) {
 
@@ -151,4 +194,44 @@ static void new_game() {
     auto rng = std::default_random_engine{};
     std::ranges::shuffle(deck, rng);
 
+    game_loop();
+
+}
+
+static void game_loop() {
+    // Vectors to store the deck of both the player and the banker.
+    std::vector<Card> player_deck;
+    std::vector<Card> banker_deck;
+
+    // Also log how much the banker and the player have at the moment.
+    short player_value = 0;
+    short banker_value = 0;
+
+    std::cout << std::endl << "You got:" << std::endl;
+
+    // Hand 2 cards to the player.
+    for (int i = 0; i < 2; i++) {
+
+        std::cout << "  - " << deck[0].getFace() << " of " << deck[0].getSuit() << std::endl;
+
+        // Move a card from the deck to the player's hand. (Apparently std::move is better for moving items between vectors because it relocates the pointer to the item rather than allocating new memory and then copying, thanks Google).
+        player_deck.push_back(std::move(deck[0]));
+        deck.erase(deck.begin());
+
+    }
+
+    // Repeat for the banker.
+    for (int i = 0; i < 2; i++) {
+
+        banker_deck.push_back(std::move(deck[0]));
+        deck.erase(deck.begin());
+
+    }
+
+    // Stick and twist.
+    while (true) {
+
+
+
+    }
 }
