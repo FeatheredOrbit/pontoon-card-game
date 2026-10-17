@@ -162,6 +162,11 @@ static void menu()
 // Function that creates a deck of cards and shuffles it.
 static void new_game() {
 
+    // Initialize a card variable with random data so that the compiler doesn't complain about redeclarations inside the switch statement.
+    Card card = Card(Card::Suits::Clubs, Card::Face::Ace, 0);
+
+    // Clear any existing cards from previous games.
+    deck.clear();
     // Iterate over all existing suits.
     for (Card::Suits suit : suitsList) {
 
@@ -172,7 +177,7 @@ static void new_game() {
                 // In case of a numbered card we need to insert one per possible value (2 - 10).
                 case Card::Face::NumberedCard:
                     for (int i = 2; i < 11; i++) {
-                        Card card = Card(suit, face, i);
+                        card = Card(suit, face, i);
                         deck.push_back(card);
                     }
 
@@ -182,15 +187,13 @@ static void new_game() {
                 case Card::Face::Jack:
                 case Card::Face::King:
                 case Card::Face::Queen:
-                    
-                    Card card = Card(suit, face, 10);
+                    card = Card(suit, face, 10);
                     deck.push_back(card);
                     break;
 
-                // In case of ACEs we default to 11, the value will be changed to 1 during the gameloop when it causes a bust.
+                // In case of ACEs we default to 11, the value will be changed to 1 during the gameloop if it causes a bust.
                 case Card::Face::Ace:
-                    
-                    Card card = Card(suit, face, 11);
+                    card = Card(suit, face, 11);
                     deck.push_back(card);
                     break;
             }
@@ -200,7 +203,8 @@ static void new_game() {
     }
 
     // Now shuffle the deck.
-    auto rng = std::default_random_engine{};
+    std::random_device rd;
+    std::mt19937 rng(rd());
     std::ranges::shuffle(deck, rng);
 
     game_loop();
@@ -222,6 +226,8 @@ static void game_loop() {
     for (int i = 0; i < 2; i++) {
 
         std::cout << "  - " << deck[0].getFace() << " of " << deck[0].getSuit() << std::endl;
+
+
 
         // Move a card from the deck to the player's hand. (Apparently std::move is better for moving items between vectors because it relocates the pointer to the item rather than allocating new memory and then copying, thanks Google).
         player_deck.push_back(std::move(deck[0]));
