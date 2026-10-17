@@ -43,7 +43,6 @@ struct Card {
 
     } face;
 
-    // Only needed for 'Card::Face::NumberedCard'. Kind of a waste of memory but I reduce it by using an 8 bit integer.
     uint8_t value;
 
     Card(Suits s, Face f, uint8_t v) : suit(s), face(f), value(v) {}
@@ -169,22 +168,32 @@ static void new_game() {
         // Iterate over all existing faces.
         for (Card::Face face : cardFaceList) {
 
-            // In case of a numbered card we need to insert one per possible value (2 - 10).
-            if (face == Card::Face::NumberedCard) {
+            switch (face) {
+                // In case of a numbered card we need to insert one per possible value (2 - 10).
+                case Card::Face::NumberedCard:
+                    for (int i = 2; i < 11; i++) {
+                        Card card = Card(suit, face, i);
+                        deck.push_back(card);
+                    }
 
-                for (int i = 2; i < 11; i++) {
-                    Card card = Card(suit, face, i);
+                    break;
+
+                // Otherwise we add it straight up.
+                case Card::Face::Jack:
+                case Card::Face::King:
+                case Card::Face::Queen:
+                    
+                    Card card = Card(suit, face, 10);
                     deck.push_back(card);
-                }
+                    break;
 
-                continue;
+                // In case of ACEs we default to 11, the value will be changed to 1 during the gameloop when it causes a bust.
+                case Card::Face::Ace:
+                    
+                    Card card = Card(suit, face, 11);
+                    deck.push_back(card);
+                    break;
             }
-
-            // Otherwise we add it straight up.
-            // I insert 0 as the value since I don't need it for non numbered cards.
-            Card card = Card(suit, face, 0);
-            deck.push_back(card);
-
 
         }
 
