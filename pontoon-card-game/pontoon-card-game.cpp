@@ -212,28 +212,36 @@ static void new_game() {
 }
 
 static void game_loop() {
-    // Vectors to store the deck of both the player and the banker.
-    std::vector<Card> player_deck;
+    // Vectors to store the deck of both the player and the banker. The player uses an array of vectors to store additional decks in case of a split. The max is 4 apparently.
+    std::vector<Card> player_deck[4];
     std::vector<Card> banker_deck;
+
+
 
     // Also log how much the banker and the player have at the moment.
     short player_value = 0;
     short banker_value = 0;
 
+   
+    bool can_split = false;
+
     std::cout << std::endl << "You got:" << std::endl;
+
+    // Code for giving out the initial hand.
 
     // Hand 2 cards to the player.
     for (int i = 0; i < 2; i++) {
 
         std::cout << "  - " << deck[0].getFace() << " of " << deck[0].getSuit() << std::endl;
 
-
-
         // Move a card from the deck to the player's hand. (Apparently std::move is better for moving items between vectors because it relocates the pointer to the item rather than allocating new memory and then copying, thanks Google).
-        player_deck.push_back(std::move(deck[0]));
+        player_deck[0].push_back(std::move(deck[0]));
         deck.erase(deck.begin());
 
     }
+
+    // Check if the player can split by checking if the 2 dealt cards are equal in value.
+    if (player_deck[0][0].getValue() == player_deck[0][1].getValue()) { can_split = true; }
 
     // Repeat for the banker.
     for (int i = 0; i < 2; i++) {
@@ -243,7 +251,9 @@ static void game_loop() {
 
     }
 
-    // Stick and twist.
+    std::cout << can_split;
+
+    // Stick, twist and double, and maybe split.
     while (true) {
 
 
