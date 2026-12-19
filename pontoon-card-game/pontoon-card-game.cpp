@@ -162,11 +162,12 @@ static void menu()
 // Function that creates a deck of cards and shuffles it.
 static void new_game() {
 
+    // Clear any existing cards from previous games.
+    deck.clear();
+
     // Initialize a card variable with random data so that the compiler doesn't complain about redeclarations inside the switch statement.
     Card card = Card(Card::Suits::Clubs, Card::Face::Ace, 0);
 
-    // Clear any existing cards from previous games.
-    deck.clear();
     // Iterate over all existing suits.
     for (Card::Suits suit : suitsList) {
 
@@ -175,37 +176,44 @@ static void new_game() {
 
             switch (face) {
                 // In case of a numbered card we need to insert one per possible value (2 - 10).
-                case Card::Face::NumberedCard:
-                    for (int i = 2; i < 11; i++) {
-                        card = Card(suit, face, i);
-                        deck.push_back(card);
-                    }
+            case Card::Face::NumberedCard:
+                for (int i = 2; i < 11; i++) {
+                    card = Card(suit, face, i);
+                    deck.push_back(card);
+                }
 
-                    break;
+                break;
 
                 // Otherwise we add it straight up.
-                case Card::Face::Jack:
-                case Card::Face::King:
-                case Card::Face::Queen:
-                    card = Card(suit, face, 10);
-                    deck.push_back(card);
-                    break;
+            case Card::Face::Jack:
+            case Card::Face::King:
+            case Card::Face::Queen:
+                card = Card(suit, face, 10);
+                deck.push_back(card);
+                break;
 
                 // In case of ACEs we default to 11, the value will be changed to 1 during the gameloop if it causes a bust.
-                case Card::Face::Ace:
-                    card = Card(suit, face, 11);
-                    deck.push_back(card);
-                    break;
+            case Card::Face::Ace:
+                card = Card(suit, face, 11);
+                deck.push_back(card);
+                break;
             }
 
         }
 
     }
 
-    // Now shuffle the deck.
     std::random_device rd;
     std::mt19937 rng(rd());
-    std::ranges::shuffle(deck, rng);
+
+    // Shuffle the deck.
+    for (int i = std::ssize(deck) - 1; i >= 1; i--) {
+        std::uniform_int_distribution<> distrib(0, i);
+
+        int j = distrib(rng);
+
+        std::swap(deck[i], deck[j]);
+    }
 
     game_loop();
 
@@ -216,12 +224,9 @@ static void game_loop() {
     std::vector<Card> player_deck[4];
     std::vector<Card> banker_deck;
 
-
-
     // Also log how much the banker and the player have at the moment.
     short player_value = 0;
     short banker_value = 0;
-
    
     bool can_split = false;
 
@@ -250,8 +255,6 @@ static void game_loop() {
         deck.erase(deck.begin());
 
     }
-
-    std::cout << can_split;
 
     // Stick, twist and double, and maybe split.
     while (true) {
