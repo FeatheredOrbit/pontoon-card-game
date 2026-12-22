@@ -100,6 +100,13 @@ struct Card {
     }
 };
 
+struct Hand {
+    std::vector<Card> cards;
+    bool went_out = false;
+    bool doubled = false;
+    short bet = 0;
+};
+
 std::vector<Card> deck;
 
 // Convenience array to be able to generate the deck more easily.
@@ -131,9 +138,14 @@ static void menu();
 static void new_game();
 static void game_loop();
 static void after_game();
-static void betting(short& bets);
+static void betting(short& bet);
 static short get_hand_value(std::vector<Card>& hand);
 static void print_hand(std::vector<Card>& hand, bool banker);
+
+// I hate how cluttered the console gets.
+static void clear_console() {
+    std::cout << "\x1B[2J\x1B[H" << std::flush;
+}
 
 int main()
 {
@@ -141,14 +153,17 @@ int main()
 
     while (game_state != GameState::Exit) {
         switch (game_state) {
+
         case GameState::Menu:
+            clear_console();
             menu();
             break;
+
         case GameState::Play:
+            clear_console();
             new_game();
             break;
-        case GameState::Exit:
-            break;
+
         }
     }
 
@@ -336,91 +351,95 @@ static void print_hand(std::vector<Card>& hand, bool banker) {
     std::cout << std::endl;
 }
 
+// Checks for a pontoon.
+static void pontoon_check(Hand hand, std::vector<Card> banker_hand) {
+    short player_value = get_hand_value(hand.cards);
+    short banker_value = get_hand_value(banker_hand);
+
+    // If the banker gets a pontoon they win, regardless of if the player got one too or not.
+    if (banker_value == 21) {
+        print_hand(banker_hand, true);
+
+        std::cout << "Your hand:" << std::endl;
+        print_hand(hand.cards, false);
+
+        std::cout << "The banker got a pontoon!" << std::endl << std::endl;
+
+        credits -= hand.bet;
+        after_game();
+        return;
+    }
+
+    // The player wins if only they got a pontoon.
+    if (player_value == 21 && banker_value != 21) {
+        print_hand(banker_hand, true);
+
+        std::cout << "Your hand:" << std::endl;
+        print_hand(hand.cards, false);
+
+        std::cout << "You got a pontoon!" << std::endl << std::endl;
+
+        // Earn double the original bet.
+        credits += hand.bet * 2;
+        after_game();
+        return;
+    }
+}
+
+// Picks and returns the next card in the deck.
+static Card pick_card() {
+    Card card = deck[0];
+
+    deck.erase(deck.begin());
+
+    return card;
+}
+
 static void game_loop() {
-    // Array of decks to allow splitting.
-    std::vector<Card> player_hand[4];
+    // 4 hands is the limit in Pontoon (I think).
+    Hand hands[4];
+
     std::vector<Card> banker_hand;
-
-    // In using an array rather than a single short to store bets for cases such as splitting and then doubling, 
-    // which would result in 2 or more different bets.
-    short bets[4] = {0, 0, 0, 0};
-
-    // Array used to know how many hands are done playing.
-    bool hands_went_out[4] = { false, false, false, false };
 
     short player_value = 0;
     short banker_value = 0;
 
-    short active_decks = 1;
-   
-    bool can_split = false;
-    bool did_split = false;
+    short active_hands = 1;
 
     std::cout << std::endl << "You have: "<< credits << " credits. How much do you want to bet?" << std::endl;
-    betting(bets[0]);
-    std::cout << std::endl;
+    betting(hands[0].bet);
+
+    clear_console();
 
     // Hands cards to the banker.
     for (int i = 0; i < 2; i++) {
-
-        banker_hand.push_back(std::move(deck[0]));
-        deck.erase(deck.begin());
-
+        banker_hand.push_back(pick_card());
     }
 
-    // This loop is used to repeat the first hand logic for all 4 hands in case of splitting, if splitting stops early then the loop is broken out of.
-    for (int current_hand = 0; current_hand < 4; current_hand++) {
+    // Hand cards to the player.
+    for (int i = 0; i < 2; i++) {
+        hands[0].cards.push_back(pick_card());
+    }
 
-        // Hand cards to the player.
-        for (int i = 0; i < 2; i++) {
-            player_hand[current_hand].push_back(std::move(deck[0]));
-            deck.erase(deck.begin());
-        }
+    // Check if either the player, banker, or both got a pontoon.
+    pontoon_check(hands[0], banker_hand);
 
-        can_split = player_hand[current_hand][0].getValue() == player_hand[current_hand][1].getValue();
+    // Check if an ace split is possible.
+    bool ace_split = hands[0].cards[0].face == Card::Face::Ace && hands[0].cards[1].face == Card::Face::Ace;
 
-        // Before playing check if either player or banker got a pontoon.
-        player_value = get_hand_value(player_hand[current_hand]);
-        banker_value = get_hand_value(banker_hand);
+    // Splitting logic.
+    int current_hand = 0;
+    while (current_hand < active_hands) {
+        bool can_split = hands[current_hand].cards[0].getValue() == hands[current_hand].cards[1].getValue();
 
-        // If the banker gets a pontoon they win, regardless of if the player got one too or not.
-        if (banker_value == 21) {
-            print_hand(banker_hand, true);
-            print_hand(player_hand[current_hand], false);
+        if (can_split && active_hands < 4 && !hands[current_hand].went_out) {
+            // Show the current hand.
+            std::cout << "Hand " << current_hand + 1 << " got:" << std::endl;
+            print_hand(hands[current_hand].cards, false);
 
-            std::cout << "The banker got a pontoon!" << std::endl << std::endl;
-
-            credits -= bets[current_hand];
-            after_game();
-            return;
-        }
-
-        // The player wins if only they got a pontoon.
-        if (player_value == 21 && banker_value != 21) {
-            print_hand(banker_hand, true);
-            print_hand(player_hand[current_hand], false);
-
-            std::cout << "You got a pontoon!" << std::endl << std::endl;
-
-            // Earn double the original bet, unless it's a split hand.
-            if (!did_split) { bets[current_hand] *= 2; }
-
-            credits += bets[0];
-            after_game();
-            return;
-        }
-
-        // Show the current hand.
-        std::cout << "Hand " << current_hand + 1 << ":" << std::endl;
-        print_hand(player_hand[current_hand], false);
-        std::cout << std::endl;
-
-        if (can_split && current_hand < 3) {
-            std::string choice;
-
-            // The reason theres 2 bools to check if the player split is because one is used to prevent doubling the earning if a split hand got a pontoon,
-            // so it must stay true once a split happens, while this one is used only here to see which choice was made in the while loop below.
             bool split = false;
+
+            std::string choice;
 
             std::cout << "Do you want to split? [y/n]: ";
 
@@ -429,8 +448,8 @@ static void game_loop() {
                 std::getline(std::cin, choice);
 
                 if (choice == "Y" || choice == "y") {
-                    did_split = true;
                     split = true;
+                    active_hands++;
                     break;
                 }
                 else if (choice == "N" || choice == "n") {
@@ -444,19 +463,73 @@ static void game_loop() {
 
             std::cout << std::endl;
 
-            if (split) { continue; }
-           
-        }
+            // If the player split aces, lock the hands.
+            if (split && ace_split) {
+                hands[current_hand].went_out = true;
+                hands[current_hand + 1].went_out = true;
+            }
 
-        break;
+            if (split) {
+                // The current hand gives one of its cards to the next hand.
+                hands[active_hands].cards.push_back(std::move(hands[current_hand].cards[0]));
+                hands[current_hand].cards.erase(hands[current_hand].cards.begin());
+
+                // Then both hands pick a new card from the deck.
+                hands[active_hands].cards.push_back(pick_card());
+                hands[current_hand].cards.push_back(pick_card());
+
+                // Clone the bet over.
+                hands[current_hand + 1].bet = hands[current_hand].bet;
+            }
+        }
+        else { current_hand++; }
     }
 
     // For each active deck, do the shenanigans of sticking, twisting, doubling, blablabla bleleble bliblibli.
     while (true) {
 
-        for (int i = 0; i < active_decks; i++) {
+        // Print out hands for the player to review.
+        for (int i = 0; i < active_hands; i++) {
+            std::cout << "Hand " << i + 1 << ": " << std::endl;
+            print_hand(hands[i].cards, false);
+        }
+
+        // Repeat logic for all hands.
+        for (int i = 0; i < active_hands; i++) {
+
+            // Skip if the hand is done playing.
+            if (hands[i].went_out) { continue; }
+
+            std::cout << "Hand " << i + 1 << ": Do you want to:" << std::endl;
+
+            std::cout << "(A): Twist" << std::endl;
+
+            // Add sticking as an option if the hand's value is above 15.
+            if (get_hand_value(hands[i].cards) >= 15) {
+                std::cout << "(B): Stick" << std::endl;
+            }
+
+            // Add doubling if it wasn't done before for this hand.
+            if (!hands[i].doubled) {
+                std::cout << "(C): Double" << std::endl << std::endl;
+            }
+
+            std::string choice;
+
+            std::cout << "Please input your choice : ";
+
+            std::getline(std::cin, choice);
+
+            if (choice == "A") {
+
+
+                hands[i].cards.push_back(std::move(deck[0]));
+                deck.erase(deck.begin());
+            }
 
         }
+
+        break;
 
     }
 }
