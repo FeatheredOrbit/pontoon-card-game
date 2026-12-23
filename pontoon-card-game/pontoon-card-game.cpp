@@ -9,14 +9,7 @@
 #include <limits>
 #include <map>
 
-// State to avoid recursion.
-enum GameState {
-    Menu, 
-    Play,
-    Exit
-} game_state;
-
-// Namespace to store text to easily find everything.
+// Namespace to store text that is used often, or just text that takes up a lot of space.
 namespace TextStuff {
     constexpr std::string_view MenuText = R"(
     Welcome to Pontoon or however you spell it!
@@ -32,6 +25,12 @@ namespace TextStuff {
     Provided input is invalid.
     Please input your choice: )";
 }
+
+enum GameState {
+    Menu,
+    Play,
+    Exit
+} game_state;
 
 struct Card {
 
@@ -107,6 +106,7 @@ struct Hand {
     bool forfeited = false;
     bool busted = false;
     bool goal = false;
+    bool pontoon = false;
 
     short bet = 0;
 };
@@ -128,23 +128,15 @@ constexpr std::array<Card::Face, 5> cardFaceList = {
     Card::Face::King
 };
 
-short credits = 1000; 
-
-// In case of a 21, the number of cards used to reach it also matters, this stores the number of cards to the its weight (Bigger weight = better).
-const std::map<short, short> hand_weight = {
-    {2, 4}, // Pontoon.
-    {5, 3}, // 5 card win.
-    {3, 2}, // 3 and 4 card win.
-    {4, 2}
-};
+// For betting.
+short credits = 500; 
 
 static void menu();
 static void new_game();
 static void game_loop();
 static void after_game();
 static void betting(short& bet);
-static short get_hand_value(std::vector<Card>& hand, bool doubled);
-static void print_hand(std::vector<Card>& hand, bool banker);
+static short get_hand_value(Hand& hand);
 
 // I hate how cluttered the console gets.
 static void clear_console() {
@@ -262,6 +254,7 @@ static void new_game() {
     game_loop();
 }
 
+// Function that handles betting.
 static void betting(short& bet) {
     while (true) {
 
@@ -294,13 +287,13 @@ static void betting(short& bet) {
 }
 
 // Calculates the value of the hand given.
-static short get_hand_value(std::vector<Card>& hand, bool doubled){
+static short get_hand_value(Hand& hand){
     short value = 0;
 
     // Keeps track of aces in hand.
     short aces = 0;
 
-    for (Card card : hand) {
+    for (Card card : hand.cards) {
         value += card.getValue();
 
         if (card.face == Card::Face::Ace) {
@@ -315,11 +308,11 @@ static short get_hand_value(std::vector<Card>& hand, bool doubled){
 
     // In case of a doubling, all aces that were present are dropped to a value of 1, apart for the double card if it happens to also be an Ace,
     // which can still be of value 11 unless it causes a bust.
-    if (doubled) {
+    if (hand.doubled) {
         value -= aces * 10;
 
         // Check if the double card is an Ace, if it is and its full value doesn't cause a bust, keep it full value, otherwise it stays as 1.
-        if (hand.back().face == Card::Face::Ace && (value + 10) <= 21) {
+        if (hand.cards.back().face == Card::Face::Ace && (value + 10) <= 21) {
             value += 10;
         }
     }
@@ -331,7 +324,15 @@ static short get_hand_value(std::vector<Card>& hand, bool doubled){
 static void after_game() {
     std::string choice;
 
-    std::cout << "Game over! Do you want to play again (A), or go back to the main menu (B)? Please input your choice: ";
+    std::cout << "Game over!";
+
+    if (credits <= 0) {
+        std::cout << " You ran out of credits, please reset the game to refill them.";
+
+        std::exit(0);
+    }
+
+    std::cout << " Do you want to play again(A), or go back to the main menu(B) ? Please input your choice : ";
     
     while (true) {
 
@@ -346,7 +347,7 @@ static void after_game() {
         }
         else {
 
-            std::cout << TextStuff::InvalidMenuText;
+            std::cout << "Provided input is invalid. Please input your choice: ";
 
         }
 
@@ -355,48 +356,88 @@ static void after_game() {
 }
 
 // Prints the hand for the banker or player.
-static void print_hand(std::vector<Card>& hand, bool banker) {
+static void print_hand(Hand& hand, int hand_number, bool banker) {
     if (banker) {
         std::cout << "The banker's hand: " << std::endl;
     }
+    else {
+        std::cout << "Hand " << hand_number + 1 << " (";
 
-    for (Card card : hand) {
+        // Making different text appear based on the status of your hand.
+
+        std::cout << "Bet";
+
+        if (hand.doubled) { std::cout << " Doubled"; }
+
+        std::cout << ": " << hand.bet << " || ";
+
+        if (hand.forfeited) { std::cout << "Forfeited"; }
+        else if (hand.busted) { std::cout << "Busted"; }
+        else if (hand.done) { std::cout << "Done Playing"; }
+        else if (hand.goal) { std::cout << "21"; }
+        else if (hand.pontoon) { std::cout << "Pontoon"; }
+        else { std::cout << "In Play"; }
+
+        std::cout << ")" << std::endl;
+    }
+
+    for (Card card : hand.cards) {
         std::cout << "- " << card.getFace() << " of " << card.getSuit() << std::endl;
     }
 
     std::cout << std::endl;
 }
 
-// Checks for a pontoon.
-static void pontoon_check(Hand& hand, std::vector<Card> banker_hand) {
-    short player_value = get_hand_value(hand.cards, false);
-    short banker_value = get_hand_value(banker_hand, false);
+// Gives or takes credits and prints the win/loss.
+static void hand_payout(int bet) {
+    if (bet < 0) {
+        std::cout << "You lost ";
+    }
+    else {
+        std::cout << "You won ";;
+    }
 
-    // If the banker gets a pontoon they win, regardless of if the player got one too or not.
+    std::cout << std::abs(bet) << " credits.";
+
+    std::cout << std::endl;
+
+    credits += bet;
+}
+
+// Checks for a pontoon.
+static void pontoon_check(Hand& hand, Hand& banker_hand) {
+    short player_value = get_hand_value(hand);
+    short banker_value = get_hand_value(banker_hand);
+
+    // If the banker gets a pontoon they win, regardless of if the player got one too or not. And you also lose double your bet.
     if (banker_value == 21) {
-        print_hand(banker_hand, true);
+        print_hand(banker_hand, 0, true);
 
         std::cout << "Your hand:" << std::endl;
-        print_hand(hand.cards, false);
+        print_hand(hand, 0, false);
 
-        std::cout << "The banker got a pontoon!" << std::endl << std::endl;
+        std::cout << "The banker got a pontoon! ";
+        hand_payout(-hand.bet * 2);
+        std::cout << std::endl;
 
-        credits -= hand.bet;
         after_game();
         return;
     }
 
-    // The player wins if only they got a pontoon.
+    // The player wins if only they got a pontoon. And also earn double their original bet.
     if (player_value == 21 && banker_value != 21) {
-        print_hand(banker_hand, true);
+        hand.done = true;
+        hand.pontoon = true;
+
+        print_hand(banker_hand, 0, true);
 
         std::cout << "Your hand:" << std::endl;
-        print_hand(hand.cards, false);
+        print_hand(hand, 0, false);
 
-        std::cout << "You got a pontoon!" << std::endl << std::endl;
+        std::cout << "You got a pontoon! ";
+        hand_payout(hand.bet * 2);
+        std::cout << std::endl;
 
-        // Earn double the original bet.
-        credits += hand.bet * 2;
         after_game();
         return;
     }
@@ -412,10 +453,10 @@ static Card pick_card() {
 }
 
 static void game_loop() {
-    // 4 hands is the limit in Pontoon (I think).
+    // 4 hands is often the limit in Pontoon (I think).
     Hand hands[4];
 
-    std::vector<Card> banker_hand;
+    Hand banker_hand;
 
     short active_hands = 1;
 
@@ -426,7 +467,7 @@ static void game_loop() {
 
     // Hands cards to the banker.
     for (int i = 0; i < 2; i++) {
-        banker_hand.push_back(pick_card());
+        banker_hand.cards.push_back(pick_card());
     }
 
     // Hand cards to the player.
@@ -449,8 +490,8 @@ static void game_loop() {
         // you don't have more than 3 hands active, and the current one is still active.
         if (can_split && active_hands < 4 && !hands[current_hand].done) {
             // Show the current hand.
-            std::cout << "Hand " << current_hand + 1 << " got:" << std::endl;
-            print_hand(hands[current_hand].cards, false);
+            std::cout << std::endl;
+            print_hand(hands[current_hand], current_hand, false);
 
             bool split = false;
 
@@ -497,6 +538,7 @@ static void game_loop() {
 
                 active_hands++;
             }
+            else { break; }
         }
         else { current_hand++; }
     }
@@ -504,39 +546,21 @@ static void game_loop() {
     // For each active deck, do the shenanigans of sticking, twisting, doubling, blablabla bleleble bliblibli.
     while (true) {
 
-        clear_console();
-
-        // Print out hands for the player to review.
-        for (int i = 0; i < active_hands; i++) {
-            std::cout << "Hand " << i + 1 << " (";
-
-            // Making different text appear based on the status of your hand.
-
-            std::cout << "Bet";
-
-            if (hands[i].doubled) { std::cout << " Doubled"; }
-
-            std::cout << ": " << hands[i].bet << " || ";
-
-            if (hands[i].forfeited) { std::cout << "Forfeited"; }
-            else if (hands[i].busted) { std::cout << "Busted"; }
-            else if (hands[i].goal) { std::cout << "21"; }
-            else { std::cout << "In Play"; }
-
-            std::cout << ")" << std::endl;
-
-            print_hand(hands[i].cards, false);
-        }
-
         // Repeat logic for all hands.
         for (int i = 0; i < active_hands; i++) {
+            clear_console();
+
+            // Print out hands for the player to review.
+            for (int i = 0; i < active_hands; i++) {
+                print_hand(hands[i], i, false);
+            }
 
             // Skip if the hand is done playing.
             if (hands[i].done) { continue; }
 
             std::cout << "Hand " << i + 1 << ": Do you want to:" << std::endl;          
 
-            // Allow twisting unless doubled (otherwise replace it with forfeit).
+            // Allow twisting unless the hand was doubled (otherwise replace it with forfeit).
             if (!hands[i].doubled) {
                 std::cout << "(A): Twist" << std::endl;
             }
@@ -544,9 +568,8 @@ static void game_loop() {
                 std::cout << "(A): Forfeit" << std::endl;
             }
 
-            bool can_stick = get_hand_value(hands[i].cards, false) >= 15;
-
-            // Add sticking as an option if the hand's value is above 15.
+            // You can stick only if you got at least 15, or anytime if you doubled.
+            bool can_stick = get_hand_value(hands[i]) >= 15 || hands[i].doubled;
             if (can_stick) {
                 std::cout << "(B): Stick" << std::endl;
             }
@@ -565,25 +588,38 @@ static void game_loop() {
             while (true) {
                 std::getline(std::cin, choice);
 
-
+                // Twist.
                 if ((choice == "A" || choice == "a") && !hands[i].doubled) {
                     hands[i].cards.push_back(pick_card());
                     break;
                 }
+
+                // Forfeit.
                 else if ((choice == "A" || choice == "a") && hands[i].doubled) {
                     hands[i].forfeited = true;
                     hands[i].done = true;
+
+                    hands[i].bet /= 2;
+
                     break;
                 }
+
+                // Stick.
                 else if ((choice == "B" || choice == "b") && can_stick) {
                     hands[i].done = true;
                     break;
                 }
+
+                // Double.
                 else if ((choice == "C" || choice == "c") && !hands[i].doubled) {
                     hands[i].bet *= 2;
                     hands[i].doubled = true;
+
+                    hands[i].cards.push_back(pick_card());
+
                     break;
                 }
+
                 else {
                     std::cout << std::endl << "Please enter a valid input: ";
                 }
@@ -593,8 +629,105 @@ static void game_loop() {
 
         }
 
-        
+        bool done_playing = true;
 
+        // Check each hand for a bust or 21, also automatically force hands that have 5 cards to stick. Also checks if all hands are done playing.
+        for (int i = 0; i < active_hands; i++) {
+            short value = get_hand_value(hands[i]);
 
+            if (value > 21) {
+                hands[i].done = true;
+                hands[i].busted = true;
+            }
+            else if (value == 21) {
+                hands[i].done = true;
+                hands[i].goal = true;
+            }
+
+            if (value < 21 && hands[i].cards.size() == 5) {
+                hands[i].done = true;
+            }
+
+            done_playing = done_playing && hands[i].done;
+        }
+
+        // If after the previous loop done_playing is still true, it means all hands must have been flagged as done, so now we can finish up the game.
+        if (done_playing) {
+            clear_console();
+
+            short banker_value = get_hand_value(banker_hand);
+
+            // Reminder for the future, try and make the banker a bit smarter by reading the player's moves 
+            // rather than just picking until it gets to 17 or above.
+            while (banker_value < 17) {
+                banker_hand.cards.push_back(pick_card());
+                banker_value = get_hand_value(banker_hand);
+            }
+
+            // Check if the banker got a 21, busted, or neither.
+            if (banker_value == 21) {
+                banker_hand.done = true;
+                banker_hand.goal = true;
+            }
+            else if (banker_value > 21) {
+                banker_hand.done = true;
+                banker_hand.busted = true;
+            }
+            else {
+                banker_hand.done = true;
+            }
+
+            print_hand(banker_hand, 0, true);
+
+            // Now for each hand we check how it compares to what the banker got.
+            for (int i = 0; i < active_hands; i++) {
+                print_hand(hands[i], i, false);
+                
+                // If you busted or forfeited you lose.
+                if (hands[i].busted || hands[i].forfeited) {
+                    hand_payout(-hands[i].bet);
+                }
+
+                // If the banker busted while your hand is still valid, you win.
+                else if (banker_hand.busted && !hands[i].busted && !hands[i].forfeited) {
+                    hand_payout(hands[i].bet);
+                }
+
+                // If neither player nor banker busted, then theres a few conditions to determine who wins.
+                else if (!hands[i].busted && !hands[i].forfeited && !banker_hand.busted) {
+
+                    bool player_win = false;
+
+                    // Check if the player and the banker have a 5 card trick.
+                    bool player_trick = hands[i].cards.size() == 5;
+                    bool banker_trick = banker_hand.cards.size() == 5;
+
+                    // Check if you have a higher value hand.
+                    bool better_hand_value = get_hand_value(hands[i]) > get_hand_value(banker_hand);
+
+                    // If either has the 5 card trick while the other doesn't, then it's an automatic win for the one
+                    // who has it.
+                    if (player_trick != banker_trick) {
+                        player_win = player_trick;
+                    }
+                    // If neither have it or both have it, then who has the highest value hand matters.
+                    else {
+                        player_win = better_hand_value;
+                    }
+
+                    if (player_win) {
+                        hand_payout(hands[i].bet);
+                    } else { hand_payout(-hands[i].bet); }
+                    
+                }
+
+                std::cout << std::endl << std::endl;
+
+            }
+
+            after_game();
+
+            break;
+        }
     }
 }
