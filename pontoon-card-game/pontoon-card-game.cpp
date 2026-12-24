@@ -436,6 +436,84 @@ static void play_hand(Hand(&hands)[4], int current_hand, short& active_hands) {
     }
 }
 
+// Checks if the player won or not and handles the aftermath.
+static void win_check(Hand(&hands)[4], Hand& banker_hand, short& active_hands) {
+    clear_console();
+
+    short banker_value = get_hand_value(banker_hand);
+
+    // Reminder for the future, try and make the banker a bit smarter by reading the player's moves 
+    // rather than just picking until it gets to 17 or above.
+    while (banker_value < 17) {
+        banker_hand.cards.push_back(pick_card());
+        banker_value = get_hand_value(banker_hand);
+    }
+
+    // Check if the banker got a 21, busted, or neither.
+    if (banker_value == 21) {
+        banker_hand.done = true;
+        banker_hand.goal = true;
+    }
+    else if (banker_value > 21) {
+        banker_hand.done = true;
+        banker_hand.busted = true;
+    }
+    else {
+        banker_hand.done = true;
+    }
+
+    print_hand(banker_hand, 0, true);
+
+    // Now for each hand we check how it compares to what the banker got.
+    for (int i = 0; i < active_hands; i++) {
+        print_hand(hands[i], i, false);
+
+        // If you busted or forfeited you lose.
+        if (hands[i].busted || hands[i].forfeited) {
+            hand_payout(-hands[i].bet);
+        }
+
+        // If the banker busted while your hand is still valid, you win.
+        else if (banker_hand.busted && !hands[i].busted && !hands[i].forfeited) {
+            hand_payout(hands[i].bet);
+        }
+
+        // If neither player nor banker busted, then theres a few conditions to determine who wins.
+        else if (!hands[i].busted && !hands[i].forfeited && !banker_hand.busted) {
+
+            bool player_win = false;
+
+            // Check if the player and the banker have a 5 card trick.
+            bool player_trick = hands[i].cards.size() == 5;
+            bool banker_trick = banker_hand.cards.size() == 5;
+
+            // Check if you have a higher value hand.
+            bool better_hand_value = get_hand_value(hands[i]) > get_hand_value(banker_hand);
+
+            // If either has the 5 card trick while the other doesn't, then it's an automatic win for the one
+            // who has it.
+            if (player_trick != banker_trick) {
+                player_win = player_trick;
+            }
+            // If neither have it or both have it, then who has the highest value hand matters.
+            else {
+                player_win = better_hand_value;
+            }
+
+            if (player_win) {
+                hand_payout(hands[i].bet);
+            }
+            else { hand_payout(-hands[i].bet); }
+
+        }
+
+        std::cout << std::endl << std::endl;
+
+    }
+
+    after_game();
+}
+
 // Handles the loop of the game.
 static void game_loop() {
     // 4 hands is often the limit in Pontoon (I think).
@@ -450,14 +528,10 @@ static void game_loop() {
 
     clear_console();
 
-    // Hands cards to the banker.
-    for (int i = 0; i < 2; i++) {
-        banker_hand.cards.push_back(pick_card());
-    }
-
-    // Hand cards to the player.
+    // Deal the cards.
     for (int i = 0; i < 2; i++) {
         hands[0].cards.push_back(pick_card());
+        banker_hand.cards.push_back(pick_card());
     }
 
     // Check for pontoons.
@@ -509,81 +583,7 @@ static void game_loop() {
 
         // If after the previous loop done_playing is still true, it means all hands must have been flagged as done, so now we can finish up the game.
         if (done_playing) {
-            clear_console();
-
-            short banker_value = get_hand_value(banker_hand);
-
-            // Reminder for the future, try and make the banker a bit smarter by reading the player's moves 
-            // rather than just picking until it gets to 17 or above.
-            while (banker_value < 17) {
-                banker_hand.cards.push_back(pick_card());
-                banker_value = get_hand_value(banker_hand);
-            }
-
-            // Check if the banker got a 21, busted, or neither.
-            if (banker_value == 21) {
-                banker_hand.done = true;
-                banker_hand.goal = true;
-            }
-            else if (banker_value > 21) {
-                banker_hand.done = true;
-                banker_hand.busted = true;
-            }
-            else {
-                banker_hand.done = true;
-            }
-
-            print_hand(banker_hand, 0, true);
-
-            // Now for each hand we check how it compares to what the banker got.
-            for (int i = 0; i < active_hands; i++) {
-                print_hand(hands[i], i, false);
-
-                // If you busted or forfeited you lose.
-                if (hands[i].busted || hands[i].forfeited) {
-                    hand_payout(-hands[i].bet);
-                }
-
-                // If the banker busted while your hand is still valid, you win.
-                else if (banker_hand.busted && !hands[i].busted && !hands[i].forfeited) {
-                    hand_payout(hands[i].bet);
-                }
-
-                // If neither player nor banker busted, then theres a few conditions to determine who wins.
-                else if (!hands[i].busted && !hands[i].forfeited && !banker_hand.busted) {
-
-                    bool player_win = false;
-
-                    // Check if the player and the banker have a 5 card trick.
-                    bool player_trick = hands[i].cards.size() == 5;
-                    bool banker_trick = banker_hand.cards.size() == 5;
-
-                    // Check if you have a higher value hand.
-                    bool better_hand_value = get_hand_value(hands[i]) > get_hand_value(banker_hand);
-
-                    // If either has the 5 card trick while the other doesn't, then it's an automatic win for the one
-                    // who has it.
-                    if (player_trick != banker_trick) {
-                        player_win = player_trick;
-                    }
-                    // If neither have it or both have it, then who has the highest value hand matters.
-                    else {
-                        player_win = better_hand_value;
-                    }
-
-                    if (player_win) {
-                        hand_payout(hands[i].bet);
-                    }
-                    else { hand_payout(-hands[i].bet); }
-
-                }
-
-                std::cout << std::endl << std::endl;
-
-            }
-
-            after_game();
-
+            win_check(hands, banker_hand, active_hands);
             break;
         }
     }
