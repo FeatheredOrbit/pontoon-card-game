@@ -130,193 +130,9 @@ constexpr std::array<Card::Face, 5> cardFaceList = {
 // For betting.
 short credits = 500; 
 
-static void menu();
-static void new_game();
-static void game_loop();
-static void after_game();
-static void betting(short& bet);
-static short get_hand_value(Hand& hand);
-
 // I hate how cluttered the console gets.
 static void clear_console() {
     std::cout << "\x1B[2J\x1B[H" << std::flush;
-}
-
-int main()
-{
-    game_state = GameState::Menu;
-
-    while (game_state != GameState::Exit) {
-        switch (game_state) {
-
-        case GameState::Menu:
-            clear_console();
-            menu();
-            break;
-
-        case GameState::Play:
-            clear_console();
-            new_game();
-            break;
-
-        }
-    }
-
-    return 0;
-}
-
-// The starting menu of the game.
-static void menu()
-{
-    std::string menu_choice;
-
-    std::cout << TextStuff::MenuText;
-
-    while (true) {
-
-        std::getline(std::cin, menu_choice);
-
-        if (menu_choice == "a" || menu_choice == "A") {
-            game_state = GameState::Play;
-            return;
-        }
-        else if (menu_choice == "b" || menu_choice == "B") {
-        }
-        else if (menu_choice == "c" || menu_choice == "C") {
-        }
-        else if (menu_choice == "d" || menu_choice == "D") {
-            game_state = GameState::Exit;
-            return;
-        }
-        else {
-
-            std::cout << TextStuff::InvalidMenuText;
-
-        }
-
-    }
-
-}
-
-// Function that builds and shuffles the deck.
-static void new_game() {
-
-    deck.clear();
-
-    Card card = Card(Card::Suits::Clubs, Card::Face::Ace, 0);
-
-    for (Card::Suits suit : suitsList) {
-
-        for (Card::Face face : cardFaceList) {
-
-            switch (face) {
-                // In case of a numbered card we need to insert one per possible value (2 - 10).
-            case Card::Face::NumberedCard:
-                for (int i = 2; i < 11; i++) {
-                    card = Card(suit, face, i);
-                    deck.push_back(card);
-                }
-
-                break;
-
-                // Otherwise we add it straight up.
-            case Card::Face::Jack:
-            case Card::Face::King:
-            case Card::Face::Queen:
-                card = Card(suit, face, 10);
-                deck.push_back(card);
-                break;
-
-                // In case of ACEs we default to 11, the value will be changed to 1 during the gameloop if it causes a bust.
-            case Card::Face::Ace:
-                card = Card(suit, face, 11);
-                deck.push_back(card);
-                break;
-            }
-
-        }
-
-    }
-
-    std::random_device rd;
-    std::mt19937 rng(rd());
-
-    // Shuffle.
-    for (int i = std::ssize(deck) - 1; i >= 1; i--) {
-        std::uniform_int_distribution<> distrib(0, i);
-
-        int j = distrib(rng);
-
-        std::swap(deck[i], deck[j]);
-    }
-
-    game_loop();
-}
-
-// Function that handles betting.
-static void betting(short& bet) {
-    while (true) {
-
-        if (!(std::cin >> bet)) {
-            std::cin.clear();
-            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-
-            std::cout << std::endl << "Please input a valid whole number: ";
-
-            continue;
-        }
-
-        if (bet < 10) {
-            std::cout << std::endl << "Be for real bet at least 10 credits: ";
-
-            continue;
-        }
-
-        if (bet > credits) {
-            std::cout << std::endl << "You don't have enough credits to bet that much! Try again: ";
-
-            continue;
-        }
-
-        std::cin.clear();
-        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-
-        break;
-    }
-}
-
-// Calculates the value of the hand given.
-static short get_hand_value(Hand& hand){
-    short value = 0;
-
-    // Keeps track of aces in hand.
-    short aces = 0;
-
-    for (Card card : hand.cards) {
-        value += card.getValue();
-
-        if (card.face == Card::Face::Ace) {
-            aces++;
-        }
-    }
-
-    while (value > 21 && aces > 0) {
-        value -= 10;
-        aces--;
-    }
-
-    // In case of a doubling, all aces that were present are dropped to a value of 1, apart for the double card if it happens to also be an Ace,
-    // which can still be of value 11 unless it causes a bust.
-    if (hand.doubled) {
-        value -= aces * 10;
-
-        // Check if the double card is an Ace, if it is and its full value doesn't cause a bust, keep it full value, otherwise it stays as 1.
-        if (hand.cards.back().face == Card::Face::Ace && (value + 10) <= 21) {
-            value += 10;
-        }
-    }
-
-    return value;
 }
 
 // Little menu prompt after a game has ended.
@@ -332,7 +148,7 @@ static void after_game() {
     }
 
     std::cout << " Do you want to play again(A), or go back to the main menu(B) ? Please input your choice: ";
-    
+
     while (true) {
 
         std::getline(std::cin, choice);
@@ -351,7 +167,24 @@ static void after_game() {
         }
 
     }
-    
+
+}
+
+
+// Gives or takes credits and prints the win/loss.
+static void hand_payout(int bet) {
+    if (bet < 0) {
+        std::cout << "You lost ";
+    }
+    else {
+        std::cout << "You won ";;
+    }
+
+    std::cout << std::abs(bet) << " credits.";
+
+    std::cout << std::endl;
+
+    credits += bet;
 }
 
 // Prints the hand for the banker or player.
@@ -387,20 +220,38 @@ static void print_hand(Hand& hand, int hand_number, bool banker) {
     std::cout << std::endl;
 }
 
-// Gives or takes credits and prints the win/loss.
-static void hand_payout(int bet) {
-    if (bet < 0) {
-        std::cout << "You lost ";
+// Calculates the value of the hand given.
+static short get_hand_value(Hand& hand) {
+    short value = 0;
+
+    // Keeps track of aces in hand.
+    short aces = 0;
+
+    for (Card card : hand.cards) {
+        value += card.getValue();
+
+        if (card.face == Card::Face::Ace) {
+            aces++;
+        }
     }
-    else {
-        std::cout << "You won ";;
+
+    while (value > 21 && aces > 0) {
+        value -= 10;
+        aces--;
     }
 
-    std::cout << std::abs(bet) << " credits.";
+    // In case of a doubling, all aces that were present are dropped to a value of 1, apart for the double card if it happens to also be an Ace,
+    // which can still be of value 11 unless it causes a bust.
+    if (hand.doubled) {
+        value -= aces * 10;
 
-    std::cout << std::endl;
+        // Check if the double card is an Ace, if it is and its full value doesn't cause a bust, keep it full value, otherwise it stays as 1.
+        if (hand.cards.back().face == Card::Face::Ace && (value + 10) <= 21) {
+            value += 10;
+        }
+    }
 
-    credits += bet;
+    return value;
 }
 
 // Checks for a pontoon.
@@ -451,8 +302,40 @@ static Card pick_card() {
     return card;
 }
 
+// Function that handles betting.
+static void betting(short& bet) {
+    while (true) {
+
+        if (!(std::cin >> bet)) {
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+
+            std::cout << std::endl << "Please input a valid whole number: ";
+
+            continue;
+        }
+
+        if (bet < 10) {
+            std::cout << std::endl << "Be for real bet at least 10 credits: ";
+
+            continue;
+        }
+
+        if (bet > credits) {
+            std::cout << std::endl << "You don't have enough credits to bet that much! Try again: ";
+
+            continue;
+        }
+
+        std::cin.clear();
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+
+        break;
+    }
+}
+
 // Handles splitting a hand.
-static void split_hand(Hand (&hands)[4], short current_hand, short& active_hands) {
+static void split_hand(Hand(&hands)[4], short current_hand, short& active_hands) {
     // Check if an ace split is possible. If so, split as usual, but lock both split decks so that they can't play anymore.
     bool ace_split = hands[current_hand].cards[0].face == Card::Face::Ace && hands[current_hand].cards[1].face == Card::Face::Ace;
     if (ace_split) {
@@ -482,7 +365,7 @@ static void game_loop() {
 
     short active_hands = 1;
 
-    std::cout << std::endl << "You have: "<< credits << " credits. How much do you want to bet?" << std::endl;
+    std::cout << std::endl << "You have: " << credits << " credits. How much do you want to bet?" << std::endl;
     betting(hands[0].bet);
 
     clear_console();
@@ -649,7 +532,7 @@ static void game_loop() {
             // Now for each hand we check how it compares to what the banker got.
             for (int i = 0; i < active_hands; i++) {
                 print_hand(hands[i], i, false);
-                
+
                 // If you busted or forfeited you lose.
                 if (hands[i].busted || hands[i].forfeited) {
                     hand_payout(-hands[i].bet);
@@ -684,8 +567,9 @@ static void game_loop() {
 
                     if (player_win) {
                         hand_payout(hands[i].bet);
-                    } else { hand_payout(-hands[i].bet); }
-                    
+                    }
+                    else { hand_payout(-hands[i].bet); }
+
                 }
 
                 std::cout << std::endl << std::endl;
@@ -697,4 +581,115 @@ static void game_loop() {
             break;
         }
     }
+}
+
+// Function that builds and shuffles the deck.
+static void new_game() {
+
+    deck.clear();
+
+    Card card = Card(Card::Suits::Clubs, Card::Face::Ace, 0);
+
+    for (Card::Suits suit : suitsList) {
+
+        for (Card::Face face : cardFaceList) {
+
+            switch (face) {
+                // In case of a numbered card we need to insert one per possible value (2 - 10).
+            case Card::Face::NumberedCard:
+                for (int i = 2; i < 11; i++) {
+                    card = Card(suit, face, i);
+                    deck.push_back(card);
+                }
+
+                break;
+
+                // Otherwise we add it straight up.
+            case Card::Face::Jack:
+            case Card::Face::King:
+            case Card::Face::Queen:
+                card = Card(suit, face, 10);
+                deck.push_back(card);
+                break;
+
+                // In case of ACEs we default to 11, the value will be changed to 1 during the gameloop if it causes a bust.
+            case Card::Face::Ace:
+                card = Card(suit, face, 11);
+                deck.push_back(card);
+                break;
+            }
+
+        }
+
+    }
+
+    std::random_device rd;
+    std::mt19937 rng(rd());
+
+    // Shuffle.
+    for (int i = std::ssize(deck) - 1; i >= 1; i--) {
+        std::uniform_int_distribution<> distrib(0, i);
+
+        int j = distrib(rng);
+
+        std::swap(deck[i], deck[j]);
+    }
+
+    game_loop();
+}
+
+// The starting menu of the game.
+static void menu()
+{
+    std::string menu_choice;
+
+    std::cout << TextStuff::MenuText;
+
+    while (true) {
+
+        std::getline(std::cin, menu_choice);
+
+        if (menu_choice == "a" || menu_choice == "A") {
+            game_state = GameState::Play;
+            return;
+        }
+        else if (menu_choice == "b" || menu_choice == "B") {
+        }
+        else if (menu_choice == "c" || menu_choice == "C") {
+        }
+        else if (menu_choice == "d" || menu_choice == "D") {
+            game_state = GameState::Exit;
+            return;
+        }
+        else {
+
+            std::cout << TextStuff::InvalidMenuText;
+
+        }
+
+    }
+
+}
+
+int main()
+{
+    game_state = GameState::Menu;
+
+    while (game_state != GameState::Exit) {
+        switch (game_state) {
+
+        case GameState::Menu:
+            clear_console();
+            menu();
+            break;
+
+        case GameState::Play:
+            clear_console();
+            new_game();
+            break;
+
+        }
+    }
+
+    return 0;
 }
