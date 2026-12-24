@@ -18,21 +18,19 @@
 #include <windows.h>
 #endif
 
-// Namespace to store text that is used often, or just text that takes up a lot of space and I don't want it in the way of functions.
+// Namespace to store text that is used often, or just text that takes up a lot of space and I don't want it in the way of functions. Also raw strings look ugly
+// with how they indent.
 namespace TextStuff {
-    constexpr std::string_view MenuText = R"(
-    Welcome to Pontoon or however you spell it!
+    constexpr std::string_view MenuText = R"(Welcome to Pontoon!
 
     A: New Game
     B: Help
     C: About
     D: Exit Game
 
-    Please input your choice: )";
+Please input your choice: )";
 
-    constexpr std::string_view InvalidMenuText = R"(
-    Provided input is invalid.
-    Please input your choice: )";
+    constexpr std::string_view InvalidMenuText = "Please enter a valid input: ";
 
     // Tiny miny card.
     constexpr std::string_view Card = R"(
@@ -41,11 +39,117 @@ namespace TextStuff {
 |  s  |
 |   v2|
 +-----+)";
+
+    constexpr std::string_view HelpText1 = R"(||||             ||||
+|||| HOW TO PLAY ||||
+||||             ||||
+
+|| Bare Minimum To Know ||
+
+    - You start with 1000 credits.
+    - Before a game you have to bet at least 10 credits.
+    - You can bet whatever you want as long as you have the credits.
+    - If you run out of credits you have to restart the program.
+
+The game uses the standard 52-card deck.)";
+
+    constexpr std::string_view HelpText2 = R"(|| Starting A Game ||
+
+At the start 2 cards will be dealt to you and the banker. 
+The banker's cards won't be visible until the end, yours will be.
+At this moment, either you or the banker or both can get a pontoon (consisting of an Ace and any 10-value card), 
+in which the game immediately checks for a win:
+    
+    - If you get a pontoon and the banker doesn't, 
+      you win and get rewarded double your original bet.
+    - If the banker gets a pontoon, you lose regardless of if you have one or not, 
+      and also lose double your original bet.
+
+If no one gets a pontoon, the game continues as normal.)";
+
+    constexpr std::string_view HelpText3 = R"(|| Available Actions ||
+
+Depending on your hand, you can choose from an of these actions:
+    
+    | Stick |
+    - Stop drawing cards and keep your hand as in. 
+    - Available only after doubling or when your hand value is at least 15.
+
+    | Twist |
+    - Draw another card to increase the value of your hand. 
+    - Always available unless you've doubled.
+
+    | Split |
+    - Splits your first 2 cards into 2 separate hands with the same bet if they are of equal value, or if they are both aces, 
+      as long as you have enough credits. 
+    - The new hands will receive an additional card. 
+    - To split again the hand must have exactly 2 cards of equal value. 
+    - You can split up to 3 times, resulting in 4 hands. 
+    - Split aces will receive only one additional card and cannot be played further.
+
+    | Double |
+    - Double the bet on your hand. 
+    - You can only double once, as long as you have enough credits to do so.
+    - After doubling your only options will be forfeit and stick. Doubling will drop any Ace's value to 1.
+
+    | Forfeit |
+    - Only available after doubling. 
+    - Immediately ends the hand, and will count as a immediate loss.
+    - You only lose your original bet, rather than risking double the bet by sticking.)";
+
+    constexpr std::string_view HelpText4 = R"(|| Hand Rules ||
+
+Any hand will once:
+
+    - It gets a pontoon.
+    - Reaches 21.
+    - Busts / goes over 21.
+    - Gets a 5-card trick, which is getting 5 cards without busting.
+    - You stick.
+    - You forfeit.
+
+A bust will result in an automatic loss for that hand.
+A 5-card trick can beat regular hands regardless of their value.
+A pontoon is an automatic win unless the banker has one too, it's gotten through an Ace and a 10-value card when carda are first dealt.)";
+
+    constexpr std::string_view HelpText5 = R"(|| The Banker's Turn ||
+
+When you are done playing with all your hands, it will be the banker's turn to play.
+Once its the banker's turn, he will try and get the best possible hand by judging your actions, bets and number of cards per hand.
+He is not immune to busts. )";
+
+    constexpr std::string_view HelpText6 = R"(|| Win Conditions ||
+
+Once the banker's turn is over, your hands are compared to the banker's.
+There are a few conditions that will declare your hand the winner:
+
+    - If the banker busted and your hand didn't bust nor was forfeited.
+    - You have a 5 card trick and the banker doesn't.
+    - You both have the trick, or you both don't have the trick, but you have a higher value hand.
+
+If any of these is true, then congratulations! Your hand won! )";
+
+    constexpr std::string_view HelpText7 = R"(|| Wins And Losses ||
+
+    - Pontoon victory: You win double your bet.
+    - Pontoon loss: You lose double your bet.
+    - Standard victory: You win the bet placed on that hand.
+    - Standard loss: You lose your bet placed on that hand.
+    - Doubled win: You gain double your bet.
+    - Doubled loss: You lose double your bet.
+    - Forfeit: Lose only the original bet despite doubling it.
+
+)";
+
+    // Keeps all the views to each chapter of the help menu in one place so it's easy going back and forth.
+    const std::string_view HelpText[7] = { HelpText1, HelpText2, HelpText3, HelpText4, HelpText5, HelpText6, HelpText7 };
 }
 
 enum GameState {
     Menu,
     Play,
+    Help,
+    Credits,
     Exit
 } game_state;
 
@@ -166,8 +270,8 @@ constexpr std::array<Card::Face, 5> cardFaceList = {
     Card::Face::King
 };
 
-// For betting.
-short credits = 500; 
+// For betting. Run out and you have to restart.
+short credits = 1000; 
 
 // I hate how cluttered the console gets.
 static void clear_console() {
@@ -201,7 +305,7 @@ static void after_game() {
         }
         else {
 
-            std::cout << "Provided input is invalid. Please input your choice: ";
+            std::cout << TextStuff::InvalidMenuText;
 
         }
 
@@ -516,7 +620,7 @@ static void play_hand(Hand(&hands)[4], int current_hand, short& active_hands, in
             break;
         }
         else {
-            std::cout << std::endl << "Please enter a valid input: ";
+            std::cout << std::endl << TextStuff::InvalidMenuText;
         }
     }
 }
@@ -734,8 +838,12 @@ static void menu()
             return;
         }
         else if (menu_choice == "b" || menu_choice == "B") {
+            game_state = GameState::Help;
+            return;
         }
         else if (menu_choice == "c" || menu_choice == "C") {
+            game_state = GameState::Credits;
+            return;
         }
         else if (menu_choice == "d" || menu_choice == "D") {
             game_state = GameState::Exit;
@@ -751,8 +859,66 @@ static void menu()
 
 }
 
+// Function that displays the help menu and handles moving between its chapters.
+static void help() {
+    int current_chapter = 0;
+
+    // There are 7 chapters, but -1 because it counts from 0.
+    int max_chapters = 6;
+
+    bool quit = false;
+
+    while(!quit) {
+        clear_console();
+        
+        std::cout << TextStuff::HelpText[current_chapter];
+       
+        std::cout << std::endl << std::endl << "What do you want to do?" << std::endl;
+
+        // Only allow moving to the next or previous chapter if there is a next or previous chapter.
+        if (current_chapter < max_chapters) {
+            std::cout << "(A): Next Chapter" << std::endl;
+        }
+
+        if (current_chapter > 0) {
+            std::cout << "(B): Previous Chapter" << std::endl;
+        }
+
+        std::cout << "(C): Back to Menu" << std::endl;
+
+        std::cout << "Please input your choice: ";
+
+        std::string choice;
+
+        while (true) {
+
+            std::getline(std::cin, choice);
+
+            if ((choice == "A" || choice == "a") && current_chapter < max_chapters) {
+                current_chapter++;
+                break;
+            }
+            else if ((choice == "B" || choice == "b") && current_chapter > 0) {
+                current_chapter--;
+                break;
+            }
+            else if (choice == "C" || choice == "c") {
+                quit = true;
+                game_state = GameState::Menu;
+                break;
+            }
+            else {
+                std::cout << TextStuff::InvalidMenuText;
+            }
+
+        }
+
+    }
+}
+
 int main()
 {
+    // Set the terminal output to use utf8.
     #ifdef _WIN32
         SetConsoleOutputCP(CP_UTF8);
         SetConsoleCP(CP_UTF8);
@@ -763,15 +929,19 @@ int main()
     while (game_state != GameState::Exit) {
         switch (game_state) {
 
-        case GameState::Menu:
-            clear_console();
-            menu();
-            break;
+            case GameState::Menu:
+                clear_console();
+                menu();
+                break;
 
-        case GameState::Play:
-            clear_console();
-            new_game();
-            break;
+            case GameState::Play:
+                clear_console();
+                new_game();
+                break;
+
+            case GameState::Help:
+                clear_console();
+                help();
 
         }
     }
