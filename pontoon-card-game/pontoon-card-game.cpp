@@ -357,9 +357,20 @@ static void split_hand(Hand(&hands)[4], short current_hand, short& active_hands)
     active_hands++;
 }
 
-// Promts the user to choose what to do with their hand.
-static void play_hand(Hand(&hands)[4], int current_hand, short& active_hands) {
-    std::cout << "Hand " << current_hand + 1 << ": Do you want to:" << std::endl;
+// Promts the user to choose what to do with their hand (Stick, Twist, Split, Double, Forfeit, blablabla blebleble).
+static void play_hand(Hand(&hands)[4], int current_hand, short& active_hands, int& debt) {
+    int credits_available = credits - debt;
+
+    // Checks if there are enough credits left to allow splitting or doubling.
+    bool enough_creds = credits_available > hands[current_hand].bet;
+
+    std::cout << "Hand " << current_hand + 1 << " (Remaining credits: " << credits_available;
+
+    if (!enough_creds) { std::cout << " || Split/Double Disabled"; }
+
+    std::cout << ")." << std::endl;
+
+    std::cout << "Do you want to : " << std::endl;
 
     // Allow twisting unless the hand was doubled (otherwise replace it with forfeit).
     if (!hands[current_hand].doubled) {
@@ -375,14 +386,14 @@ static void play_hand(Hand(&hands)[4], int current_hand, short& active_hands) {
         std::cout << "(B): Stick" << std::endl;
     }
 
-    // Add doubling if it wasn't done before for this hand.
-    if (!hands[current_hand].doubled) {
+    // Add doubling if it wasn't done before for this hand and there are enough credits.
+    if (!hands[current_hand].doubled && enough_creds) {
         std::cout << "(C): Double" << std::endl;
     }
 
-    // Add splitting if the first and second card have the same value, and there aren't more than 2 cards. 
+    // Add splitting if the first and second card have the same value, there aren't more than 2 cards, and there are enough credits. 
     bool can_split = hands[current_hand].cards[0].getValue() == hands[current_hand].cards[1].getValue() && hands[current_hand].cards.size() == 2;
-    if (can_split) {
+    if (can_split && enough_creds) {
         std::cout << "(D): Split" << std::endl;
     }
 
@@ -417,7 +428,7 @@ static void play_hand(Hand(&hands)[4], int current_hand, short& active_hands) {
         }
 
         // Double.
-        else if ((choice == "C" || choice == "c") && !hands[current_hand].doubled) {
+        else if ((choice == "C" || choice == "c") && !hands[current_hand].doubled && enough_creds) {
             hands[current_hand].bet *= 2;
             hands[current_hand].doubled = true;
 
@@ -426,7 +437,7 @@ static void play_hand(Hand(&hands)[4], int current_hand, short& active_hands) {
         }
 
         // Split.
-        else if ((choice == "D" || choice == "d") && can_split) {
+        else if ((choice == "D" || choice == "d") && can_split && enough_creds) {
             split_hand(hands, current_hand, active_hands);
             break;
         }
@@ -537,56 +548,45 @@ static void game_loop() {
     // Check for pontoons.
     pontoon_check(hands[0], banker_hand);
 
-    // For each active deck, do the shenanigans of sticking, twisting, doubling, blablabla bleleble bliblibli.
-    while (true) {
+    // Repeat logic for all hands.
+    for (int i = 0; i < active_hands; i++) {
 
-        // Repeat logic for all hands.
-        for (int i = 0; i < active_hands; i++) {
+        // Play with this hand until all they way before moving on.
+        while (!hands[i].done) {
+            clear_console();
 
-            // Play with this hand until all they way before moving on.
-            while (!hands[i].done) {
-                clear_console();
+            int debt = 0;
 
-                // Print out hands for the player to review.
-                for (int i = 0; i < active_hands; i++) {
-                    print_hand(hands[i], i, false);
-                }
+            // Print out hands for the player to review. Also check total debt.
+            for (int i = 0; i < active_hands; i++) {
+                print_hand(hands[i], i, false);
 
-                play_hand(hands, i, active_hands);
-
-                // Check if the player got a 21, busted, or got 5 cards, so that the hand can be locked.
-                short value = get_hand_value(hands[i]);
-
-                if (value > 21) {
-                    hands[i].done = true;
-                    hands[i].busted = true;
-                }
-                else if (value == 21) {
-                    hands[i].done = true;
-                    hands[i].goal = true;
-                }
-
-                if (value < 21 && hands[i].cards.size() == 5) {
-                    hands[i].done = true;
-                }
-
-                std::cout << std::endl;
+                debt += hands[i].bet;
             }
-        }
 
-        bool done_playing = true;
+            play_hand(hands, i, active_hands, debt);
 
-        // Check if every hand is done playing.
-        for (int i = 0; i < active_hands; i++) {
-            done_playing = done_playing && hands[i].done;
-        }
+            // Check if the player got a 21, busted, or got 5 cards, so that the hand can be locked.
+            short value = get_hand_value(hands[i]);
 
-        // If after the previous loop done_playing is still true, it means all hands must have been flagged as done, so now we can finish up the game.
-        if (done_playing) {
-            win_check(hands, banker_hand, active_hands);
-            break;
+            if (value > 21) {
+                hands[i].done = true;
+                hands[i].busted = true;
+            }
+            else if (value == 21) {
+                hands[i].done = true;
+                hands[i].goal = true;
+            }
+
+            if (value < 21 && hands[i].cards.size() == 5) {
+                hands[i].done = true;
+            }
+
+            std::cout << std::endl;
         }
     }
+
+    win_check(hands, banker_hand, active_hands);
 }
 
 // Function that builds and shuffles the deck.
