@@ -7,8 +7,18 @@
 #include <random>
 #include <utility>
 #include <limits>
+#include <format>
+#include <sstream>
 
-// Namespace to store text that is used often, or just text that takes up a lot of space.
+// I want this to be cross platform for personal use so I use ifdef. Windows seems to be the only one not using UTF-8 out of the box.
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX // Otherwise it collides with std::numeric_limits::max().
+#endif
+#include <windows.h>
+#endif
+
+// Namespace to store text that is used often, or just text that takes up a lot of space and I don't want it in the way of functions.
 namespace TextStuff {
     constexpr std::string_view MenuText = R"(
     Welcome to Pontoon or however you spell it!
@@ -23,6 +33,14 @@ namespace TextStuff {
     constexpr std::string_view InvalidMenuText = R"(
     Provided input is invalid.
     Please input your choice: )";
+
+    // Tiny miny card.
+    constexpr std::string_view Card = R"(
++-----+
+|v1   |
+|  s  |
+|   v2|
++-----+)";
 }
 
 enum GameState {
@@ -54,50 +72,71 @@ struct Card {
 
     Card(Suits s, Face f, uint8_t v) : suit(s), face(f), value(v) {}
 
-    // Member function that returns a string to print out based on the enum value of the suit.
+    // Member function that returns the symbol of the suit of the card.
     std::string getSuit() {
         switch (suit) {
         case Spades:
-            return "Spades";
+            return "♠";
 
         case Hearts:
-            return "Hearts";
+            return "♥";
 
         case Diamonds:
-            return "Diamonds";
+            return "♦";
 
         case Clubs:
-            return "Clubs";
+            return "♣";
         }
     }
 
-    // Member function that returns a string to print out based on the enum value of the face.
+    // Member function that returns the the face of the card as a string.
     std::string getFace() {
         switch (face) {
         case NumberedCard:
             // In case of a numbered card we print the number rather than the name of the face.
-            return std::to_string(getValue());
+            return std::to_string(value);
 
         case Ace:
-            return "Ace";
+            return "A";
 
         case Jack:
-            return "Jack";
+            return "J";
 
         case Queen:
-            return "Queen";
+            return "Q";
 
         case King:
-            return "King";
+            return "K";
         }
     }
 
-    // Member function used to cast the value to an integer and return it.
-    short getValue() {
-        return value;
+    // Prints the card using ASCII art.
+    std::string fancyCard() {
+        std::string card = std::string{TextStuff::Card};
+
+        // v1 and v2 will be the value of the card in case it's a numbered card.
+        // Add a trailing space behind v1 and in front of v2 if it's less that 2 characters in size, so that the card looks neat all the time.
+
+        std::string v1 = getFace();
+        std::string v2 = getFace();
+
+        bool numbered_card = face == Face::NumberedCard;
+        if (value < 10 || !numbered_card) {
+            v1 += " "; 
+            v2 = " " + v2;
+        }
+
+        // Replaces placeholders with the suit and value of the card.
+        card.replace(card.find("s"), 1, getSuit());
+        card.replace(card.find("v1"), 2, v1);
+        card.replace(card.find("v2"), 2, v2);
+
+        return card;
+
     }
 };
 
+// Convenience struct to not have to work with 50 moving parts.
 struct Hand {
     std::vector<Card> cards;
     bool done = false;
@@ -170,7 +209,6 @@ static void after_game() {
 
 }
 
-
 // Gives or takes credits and prints the win/loss.
 static void hand_payout(int bet) {
     if (bet < 0) {
@@ -213,8 +251,44 @@ static void print_hand(Hand& hand, int hand_number, bool banker) {
         std::cout << ")" << std::endl;
     }
 
+    // Finds how many rows there are in the card by counting new lines, this way I can edit the card without having to come back here everytime.
+    int num_of_rows = std::count(TextStuff::Card.begin(), TextStuff::Card.end(), '\n') + 1;
+
+    // Below I use std::readline, which is easy to use but works by moving characters over from a source to another until it encounters a newline, so the original
+    // source must stay constant while reading otherwise the thingy just keeps reading the first row of every card.
+    std::vector<std::istringstream> printed_cards;
     for (Card card : hand.cards) {
-        std::cout << "- " << card.getFace() << " of " << card.getSuit() << std::endl;
+        printed_cards.push_back(std::istringstream(card.fancyCard()));
+    }
+
+    // This way cards are printed side by side rather than one below the other, so the user doesn't have to scroll much in the terminal.
+    // It essentially prints 1 row from each card at a time, before moving to a new line, this way the end result looks like they sit side by side.
+    // I'm surprised it took me like 5 mins to come up with this I love when my brain just works.
+    for (int row = 0; row < num_of_rows; row++) {
+        for (int card = 0; card < hand.cards.size(); card++) {
+            std::string card_row;
+            std::getline(printed_cards[card], card_row);
+
+            // Set background to be white.
+            std::cout << "\033[47m";
+
+            // Find out what color for the row depending on the suit of the card.
+            // Hearts and Diamonds get printed red, Spades and Clubs black.
+            if (hand.cards[card].suit == Card::Suits::Hearts || hand.cards[card].suit == Card::Suits::Diamonds) {
+                std::cout << "\033[31m";
+            }
+            else {
+                std::cout << "\033[30m";
+            }
+
+
+            std::cout << card_row;
+
+            // Reset colors back to normal and add a bit of space for the next row.
+            std::cout << "\033[0m" << "  ";
+        }
+
+        std::cout << std::endl;
     }
 
     std::cout << std::endl;
@@ -228,7 +302,7 @@ static short get_hand_value(Hand& hand) {
     short aces = 0;
 
     for (Card card : hand.cards) {
-        value += card.getValue();
+        value += card.value;
 
         if (card.face == Card::Face::Ace) {
             aces++;
@@ -392,7 +466,7 @@ static void play_hand(Hand(&hands)[4], int current_hand, short& active_hands, in
     }
 
     // Add splitting if the first and second card have the same value, there aren't more than 2 cards, and there are enough credits. 
-    bool can_split = hands[current_hand].cards[0].getValue() == hands[current_hand].cards[1].getValue() && hands[current_hand].cards.size() == 2;
+    bool can_split = hands[current_hand].cards[0].value == hands[current_hand].cards[1].value && hands[current_hand].cards.size() == 2;
     if (can_split && enough_creds) {
         std::cout << "(D): Split" << std::endl;
     }
@@ -679,6 +753,11 @@ static void menu()
 
 int main()
 {
+    #ifdef _WIN32
+        SetConsoleOutputCP(CP_UTF8);
+        SetConsoleCP(CP_UTF8);
+    #endif
+
     game_state = GameState::Menu;
 
     while (game_state != GameState::Exit) {
