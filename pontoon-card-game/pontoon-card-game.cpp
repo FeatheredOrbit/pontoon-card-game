@@ -7,7 +7,6 @@
 #include <random>
 #include <utility>
 #include <limits>
-#include <map>
 
 // Namespace to store text that is used often, or just text that takes up a lot of space.
 namespace TextStuff {
@@ -262,19 +261,19 @@ static void betting(short& bet) {
             std::cin.clear();
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 
-            std::cout << std::endl << "Please input a valid whole number:" << std::endl;
+            std::cout << std::endl << "Please input a valid whole number: ";
 
             continue;
         }
 
-        if (bet <= 0) {
-            std::cout << std::endl << "Please bet a number bigger than 0" << std::endl;
+        if (bet < 10) {
+            std::cout << std::endl << "Be for real bet at least 10 credits: ";
 
             continue;
         }
 
         if (bet > credits) {
-            std::cout << "You don't have enough credits (" << credits << ") to bet that much! Try again:" << std::endl;
+            std::cout << std::endl << "You don't have enough credits to bet that much! Try again: ";
 
             continue;
         }
@@ -332,7 +331,7 @@ static void after_game() {
         std::exit(0);
     }
 
-    std::cout << " Do you want to play again(A), or go back to the main menu(B) ? Please input your choice : ";
+    std::cout << " Do you want to play again(A), or go back to the main menu(B) ? Please input your choice: ";
     
     while (true) {
 
@@ -373,8 +372,8 @@ static void print_hand(Hand& hand, int hand_number, bool banker) {
 
         if (hand.forfeited) { std::cout << "Forfeited"; }
         else if (hand.busted) { std::cout << "Busted"; }
-        else if (hand.done) { std::cout << "Done Playing"; }
         else if (hand.goal) { std::cout << "21"; }
+        else if (hand.done) { std::cout << "Done Playing"; }
         else if (hand.pontoon) { std::cout << "Pontoon"; }
         else { std::cout << "In Play"; }
 
@@ -452,6 +451,29 @@ static Card pick_card() {
     return card;
 }
 
+// Handles splitting a hand.
+static void split_hand(Hand (&hands)[4], short current_hand, short& active_hands) {
+    // Check if an ace split is possible. If so, split as usual, but lock both split decks so that they can't play anymore.
+    bool ace_split = hands[current_hand].cards[0].face == Card::Face::Ace && hands[current_hand].cards[1].face == Card::Face::Ace;
+    if (ace_split) {
+        hands[current_hand].done = true;
+        hands[active_hands].done = true;
+    }
+
+    // The current hand gives one of its cards to the next hand.
+    hands[active_hands].cards.push_back(std::move(hands[current_hand].cards[0]));
+    hands[current_hand].cards.erase(hands[current_hand].cards.begin());
+
+    // Then both hands pick a new card from the deck.
+    hands[active_hands].cards.push_back(pick_card());
+    hands[current_hand].cards.push_back(pick_card());
+
+    // Clone the bet over.
+    hands[active_hands].bet = hands[current_hand].bet;
+
+    active_hands++;
+}
+
 static void game_loop() {
     // 4 hands is often the limit in Pontoon (I think).
     Hand hands[4];
@@ -475,179 +497,124 @@ static void game_loop() {
         hands[0].cards.push_back(pick_card());
     }
 
-    // Check if either the player, banker, or both got a pontoon.
+    // Check for pontoons.
     pontoon_check(hands[0], banker_hand);
-
-    // Check if an ace split is possible.
-    bool ace_split = hands[0].cards[0].face == Card::Face::Ace && hands[0].cards[1].face == Card::Face::Ace;
-
-    // Splitting logic.
-    int current_hand = 0;
-    while (current_hand < active_hands) {
-        bool can_split = hands[current_hand].cards[0].getValue() == hands[current_hand].cards[1].getValue();
-
-        // Only split if the cards have the same value, 
-        // you don't have more than 3 hands active, and the current one is still active.
-        if (can_split && active_hands < 4 && !hands[current_hand].done) {
-            // Show the current hand.
-            std::cout << std::endl;
-            print_hand(hands[current_hand], current_hand, false);
-
-            bool split = false;
-
-            std::string choice;
-
-            std::cout << "Do you want to split? [y/n]: ";
-
-            while (true) {
-
-                std::getline(std::cin, choice);
-
-                if (choice == "Y" || choice == "y") {
-                    split = true;
-                    break;
-                }
-                else if (choice == "N" || choice == "n") {
-                    break;
-                }
-                else {
-                    std::cout << "Please input \"y\" for \"yes\" or \"n\" for \"no\": ";
-                }
-
-            }
-
-            std::cout << std::endl;
-
-            // If the player split aces, lock the hands.
-            if (split && ace_split) {
-                hands[current_hand].done = true;
-                hands[current_hand + 1].done = true;
-            }
-
-            if (split) {
-                // The current hand gives one of its cards to the next hand.
-                hands[active_hands].cards.push_back(std::move(hands[current_hand].cards[0]));
-                hands[current_hand].cards.erase(hands[current_hand].cards.begin());
-
-                // Then both hands pick a new card from the deck.
-                hands[active_hands].cards.push_back(pick_card());
-                hands[current_hand].cards.push_back(pick_card());
-
-                // Clone the bet over.
-                hands[active_hands].bet = hands[current_hand].bet;
-
-                active_hands++;
-            }
-            else { break; }
-        }
-        else { current_hand++; }
-    }
 
     // For each active deck, do the shenanigans of sticking, twisting, doubling, blablabla bleleble bliblibli.
     while (true) {
 
         // Repeat logic for all hands.
         for (int i = 0; i < active_hands; i++) {
-            clear_console();
 
-            // Print out hands for the player to review.
-            for (int i = 0; i < active_hands; i++) {
-                print_hand(hands[i], i, false);
-            }
+            // Play with this hand until all they way before moving on.
+            while (!hands[i].done) {
+                clear_console();
 
-            // Skip if the hand is done playing.
-            if (hands[i].done) { continue; }
-
-            std::cout << "Hand " << i + 1 << ": Do you want to:" << std::endl;          
-
-            // Allow twisting unless the hand was doubled (otherwise replace it with forfeit).
-            if (!hands[i].doubled) {
-                std::cout << "(A): Twist" << std::endl;
-            }
-            else {
-                std::cout << "(A): Forfeit" << std::endl;
-            }
-
-            // You can stick only if you got at least 15, or anytime if you doubled.
-            bool can_stick = get_hand_value(hands[i]) >= 15 || hands[i].doubled;
-            if (can_stick) {
-                std::cout << "(B): Stick" << std::endl;
-            }
-
-            // Add doubling if it wasn't done before for this hand.
-            if (!hands[i].doubled) {
-                std::cout << "(C): Double" << std::endl;
-            }
-
-            std::cout << std::endl;
-
-            std::string choice;
-
-            std::cout << "Please input your choice: ";
-
-            while (true) {
-                std::getline(std::cin, choice);
-
-                // Twist.
-                if ((choice == "A" || choice == "a") && !hands[i].doubled) {
-                    hands[i].cards.push_back(pick_card());
-                    break;
+                // Print out hands for the player to review.
+                for (int i = 0; i < active_hands; i++) {
+                    print_hand(hands[i], i, false);
                 }
 
-                // Forfeit.
-                else if ((choice == "A" || choice == "a") && hands[i].doubled) {
-                    hands[i].forfeited = true;
-                    hands[i].done = true;
+                std::cout << "Hand " << i + 1 << ": Do you want to:" << std::endl;
 
-                    hands[i].bet /= 2;
-
-                    break;
+                // Allow twisting unless the hand was doubled (otherwise replace it with forfeit).
+                if (!hands[i].doubled) {
+                    std::cout << "(A): Twist" << std::endl;
                 }
-
-                // Stick.
-                else if ((choice == "B" || choice == "b") && can_stick) {
-                    hands[i].done = true;
-                    break;
-                }
-
-                // Double.
-                else if ((choice == "C" || choice == "c") && !hands[i].doubled) {
-                    hands[i].bet *= 2;
-                    hands[i].doubled = true;
-
-                    hands[i].cards.push_back(pick_card());
-
-                    break;
-                }
-
                 else {
-                    std::cout << std::endl << "Please enter a valid input: ";
+                    std::cout << "(A): Forfeit" << std::endl;
                 }
+
+                // You can stick only if you got at least 15, or anytime if you doubled.
+                bool can_stick = get_hand_value(hands[i]) >= 15 || hands[i].doubled;
+                if (can_stick) {
+                    std::cout << "(B): Stick" << std::endl;
+                }
+
+                // Add doubling if it wasn't done before for this hand.
+                if (!hands[i].doubled) {
+                    std::cout << "(C): Double" << std::endl;
+                }
+
+                // Add splitting if the first and second card have the same value, and there aren't more than 2 cards. 
+                bool can_split = hands[i].cards[0].getValue() == hands[i].cards[1].getValue() && hands[i].cards.size() == 2;
+                if (can_split) {
+                    std::cout << "(D): Split" << std::endl;
+                }
+
+                std::cout << std::endl;
+
+                std::string choice;
+
+                std::cout << "Please input your choice: ";
+
+                while (true) {
+                    std::getline(std::cin, choice);
+
+                    // Twist.
+                    if ((choice == "A" || choice == "a") && !hands[i].doubled) {
+                        hands[i].cards.push_back(pick_card());
+                        break;
+                    }
+
+                    // Forfeit.
+                    else if ((choice == "A" || choice == "a") && hands[i].doubled) {
+                        hands[i].forfeited = true;
+                        hands[i].done = true;
+
+                        hands[i].bet /= 2;
+                        break;
+                    }
+
+                    // Stick.
+                    else if ((choice == "B" || choice == "b") && can_stick) {
+                        hands[i].done = true;
+                        break;
+                    }
+
+                    // Double.
+                    else if ((choice == "C" || choice == "c") && !hands[i].doubled) {
+                        hands[i].bet *= 2;
+                        hands[i].doubled = true;
+
+                        hands[i].cards.push_back(pick_card());
+                        break;
+                    }
+
+                    // Split.
+                    else if ((choice == "D" || choice == "d") && can_split) {
+                        split_hand(hands, i, active_hands);
+                        break;
+                    }
+                    else {
+                        std::cout << std::endl << "Please enter a valid input: ";
+                    }
+                }
+
+                // Check if the player got a 21, busted, or got 5 cards, so that the hand can be locked.
+                short value = get_hand_value(hands[i]);
+
+                if (value > 21) {
+                    hands[i].done = true;
+                    hands[i].busted = true;
+                }
+                else if (value == 21) {
+                    hands[i].done = true;
+                    hands[i].goal = true;
+                }
+
+                if (value < 21 && hands[i].cards.size() == 5) {
+                    hands[i].done = true;
+                }
+
+                std::cout << std::endl;
             }
-
-            std::cout << std::endl;
-
         }
 
         bool done_playing = true;
 
-        // Check each hand for a bust or 21, also automatically force hands that have 5 cards to stick. Also checks if all hands are done playing.
+        // Check if every hand is done playing.
         for (int i = 0; i < active_hands; i++) {
-            short value = get_hand_value(hands[i]);
-
-            if (value > 21) {
-                hands[i].done = true;
-                hands[i].busted = true;
-            }
-            else if (value == 21) {
-                hands[i].done = true;
-                hands[i].goal = true;
-            }
-
-            if (value < 21 && hands[i].cards.size() == 5) {
-                hands[i].done = true;
-            }
-
             done_playing = done_playing && hands[i].done;
         }
 
