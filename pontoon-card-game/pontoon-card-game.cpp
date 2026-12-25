@@ -21,7 +21,7 @@
 // Namespace to store text that is used often, or just text that takes up a lot of space and I don't want it in the way of functions. Also raw strings look ugly
 // with how they indent.
 namespace TextStuff {
-    constexpr std::string_view MenuText = R"(Welcome to Pontoon!
+    constexpr std::string_view MenuText = R"(|| PONTOON ||
 
     A: New Game
     B: Help
@@ -39,6 +39,8 @@ Please input your choice: )";
 |  s  |
 |   v2|
 +-----+)";
+
+    constexpr std::string_view AboutText = R"()";
 
     constexpr std::string_view HelpText1 = R"(||||             ||||
 |||| HOW TO PLAY ||||
@@ -149,7 +151,7 @@ enum GameState {
     Menu,
     Play,
     Help,
-    Credits,
+    About,
     Exit
 } game_state;
 
@@ -625,31 +627,110 @@ static void play_hand(Hand(&hands)[4], int current_hand, short& active_hands, in
     }
 }
 
+// finds out whether the hand is hard or not (Hard is when there are no Aces or all the Aces dropped to a value of 1).
+// It uses the exact same algorythm as get_hand_value().
+static bool is_hand_hard(Hand& hand) {
+    short value = 0;
+
+    // Keeps track of aces in hand.
+    short aces = 0;
+
+    for (Card card : hand.cards) {
+        value += card.value;
+
+        if (card.face == Card::Face::Ace) {
+            aces++;
+        }
+    }
+
+    while (value > 21 && aces > 0) {
+        value -= 10;
+        aces--;
+    }
+
+    return aces == 0;
+}
+
+// Function that handles all of the banker's turn.
+static void banker_play(Hand(&hands)[4], Hand& banker_hand) {
+    short banker_value = get_hand_value(banker_hand);
+
+    // We need the total bet of the player. Including bets placed on 5 card tricks specifically.
+    short bet = 0;
+    short trick_bet = 0;
+
+    for (Hand hand : hands) {
+        bet += hand.bet;
+
+        if (hand.cards.size() == 5 && !hand.busted && !hand.forfeited) {
+            trick_bet += bet;
+        }
+    }
+
+    // Multiple factors will affect whether the banker will twist or not.
+    bool will_twist = false;
+
+    while (true) {
+        if (will_twist) {
+            banker_hand.cards.push_back(pick_card());
+            banker_value = get_hand_value(banker_hand);
+        }
+
+        // Before doing anything check if the banker got a 21, busted or got a 5 card trick.
+        if (banker_value == 21) {
+            banker_hand.done = true;
+            banker_hand.goal = true;
+        }
+        else if (banker_value > 21) {
+            banker_hand.done = true;
+            banker_hand.busted = true;
+        }
+        else if (banker_hand.cards.size() == 5) {
+            banker_hand.done = true;
+        }
+
+        if (banker_hand.done) { break; }
+
+        // The banker will play more aggressively once the total bet rises to above 150.
+        // He will aim 1 point higher than usual, and will also dare for 5 card tricks more often.
+        bool aggressive = bet >= 150;
+
+        short goal_value = 17 + 1 * aggressive;
+        short hand_value = get_hand_value(banker_hand);
+
+        bool is_hard = is_hand_hard(banker_hand);
+
+        // If the banker has 4 cards on a soft hand, then they will twist for a guaranteed 5 card trick.
+        if (!is_hard && banker_hand.cards.size() == 4) {
+            will_twist = true;
+            continue;
+        }
+
+        // If the banker reached a 19 or a 20, they will stick regardless of having a soft or weak hand, since there isn't much better apart from a 21, which isn't
+        // worth risking for. Unless aggressive is true, in which they will twist if they hold a soft hand.
+        if (hand_value == 19 || hand_value == 20) {
+            will_twist = false || (aggressive && !is_hard);
+            banker_hand.done = !(false || (aggressive && !is_hard));
+            continue;
+        }
+
+        // If the banker reached or surpassed the goal value, they should stick on a strong hand and twist on a soft hand.
+        if (hand_value >= goal_value) {
+            will_twist = !is_hard;
+            banker_hand.done = is_hard;
+            continue;
+        }
+
+        // If no special condition happened then just twist normally.
+        will_twist = true;
+    }
+}
+
 // Checks if the player won or not and handles the aftermath.
 static void win_check(Hand(&hands)[4], Hand& banker_hand, short& active_hands) {
     clear_console();
 
-    short banker_value = get_hand_value(banker_hand);
-
-    // Reminder for the future, try and make the banker a bit smarter by reading the player's moves 
-    // rather than just picking until it gets to 17 or above.
-    while (banker_value < 17) {
-        banker_hand.cards.push_back(pick_card());
-        banker_value = get_hand_value(banker_hand);
-    }
-
-    // Check if the banker got a 21, busted, or neither.
-    if (banker_value == 21) {
-        banker_hand.done = true;
-        banker_hand.goal = true;
-    }
-    else if (banker_value > 21) {
-        banker_hand.done = true;
-        banker_hand.busted = true;
-    }
-    else {
-        banker_hand.done = true;
-    }
+    banker_play(hands, banker_hand);
 
     print_hand(banker_hand, 0, true);
 
@@ -842,7 +923,7 @@ static void menu()
             return;
         }
         else if (menu_choice == "c" || menu_choice == "C") {
-            game_state = GameState::Credits;
+            game_state = GameState::About;
             return;
         }
         else if (menu_choice == "d" || menu_choice == "D") {
@@ -926,6 +1007,7 @@ int main()
 
     game_state = GameState::Menu;
 
+    // States make it simple to move around the program.
     while (game_state != GameState::Exit) {
         switch (game_state) {
 
