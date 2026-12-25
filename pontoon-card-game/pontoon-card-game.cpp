@@ -1,6 +1,5 @@
 #include <iostream>
 #include <vector>
-#include <array>
 #include <string>
 #include <string_view>
 #include <algorithm>
@@ -21,7 +20,7 @@
 // Namespace to store text that is used often, or just text that takes up a lot of space and I don't want it in the way of functions. Also raw strings look ugly
 // with how they indent.
 namespace TextStuff {
-    constexpr std::string_view MenuText = R"(|| PONTOON ||
+    const std::string& MENUTEXT = R"(|| PONTOON ||
 
     A: New Game
     B: Help
@@ -30,19 +29,27 @@ namespace TextStuff {
 
 Please input your choice: )";
 
-    constexpr std::string_view InvalidMenuText = "Please enter a valid input: ";
+    const std::string& INVALIDMENUTEXT = "Please enter a valid input: ";
 
     // Tiny miny card.
-    constexpr std::string_view Card = R"(
+    const std::string& Card = R"(
 +-----+
 |v1   |
 |  s  |
 |   v2|
 +-----+)";
 
-    constexpr std::string_view AboutText = R"()";
+    const std::string& ABOUTTEXT = R"(Pontoon
 
-    constexpr std::string_view HelpText1 = R"(||||             ||||
+Version: 1.0.0
+Finished on: 25/12/2026
+
+Link to source: https://github.com/FeatheredOrbit/pontoon-card-game.git
+
+Resources used: https://news.williamhill.com/casino-guides/how-to-play-pontoon-a-beginners-guide/ 
+                https://www.pagat.com/banking/pontoon.html)";
+
+    const std::string& HELPTEXT1 = R"(||||             ||||
 |||| HOW TO PLAY ||||
 ||||             ||||
 
@@ -55,7 +62,7 @@ Please input your choice: )";
 
 The game uses the standard 52-card deck.)";
 
-    constexpr std::string_view HelpText2 = R"(|| Starting A Game ||
+    const std::string& HELPTEXT2 = R"(|| Starting A Game ||
 
 At the start 2 cards will be dealt to you and the banker. 
 The banker's cards won't be visible until the end, yours will be.
@@ -69,7 +76,7 @@ in which the game immediately checks for a win:
 
 If no one gets a pontoon, the game continues as normal.)";
 
-    constexpr std::string_view HelpText3 = R"(|| Available Actions ||
+    const std::string& HELPTEXT3 = R"(|| Available Actions ||
 
 Depending on your hand, you can choose from an of these actions:
     
@@ -99,7 +106,7 @@ Depending on your hand, you can choose from an of these actions:
     - Immediately ends the hand, and will count as a immediate loss.
     - You only lose your original bet, rather than risking double the bet by sticking.)";
 
-    constexpr std::string_view HelpText4 = R"(|| Hand Rules ||
+    const std::string& HELPTEXT4 = R"(|| Hand Rules ||
 
 Any hand will once:
 
@@ -114,13 +121,13 @@ A bust will result in an automatic loss for that hand.
 A 5-card trick can beat regular hands regardless of their value.
 A pontoon is an automatic win unless the banker has one too, it's gotten through an Ace and a 10-value card when carda are first dealt.)";
 
-    constexpr std::string_view HelpText5 = R"(|| The Banker's Turn ||
+    const std::string& HELPTEXT5 = R"(|| The Banker's Turn ||
 
 When you are done playing with all your hands, it will be the banker's turn to play.
 Once its the banker's turn, he will try and get the best possible hand by judging your actions, bets and number of cards per hand.
 He is not immune to busts. )";
 
-    constexpr std::string_view HelpText6 = R"(|| Win Conditions ||
+    const std::string& HELPTEXT6 = R"(|| Win Conditions ||
 
 Once the banker's turn is over, your hands are compared to the banker's.
 There are a few conditions that will declare your hand the winner:
@@ -131,7 +138,7 @@ There are a few conditions that will declare your hand the winner:
 
 If any of these is true, then congratulations! Your hand won! )";
 
-    constexpr std::string_view HelpText7 = R"(|| Wins And Losses ||
+    const std::string& HELPTEXT7 = R"(|| Wins And Losses ||
 
     - Pontoon victory: You win double your bet.
     - Pontoon loss: You lose double your bet.
@@ -144,7 +151,7 @@ If any of these is true, then congratulations! Your hand won! )";
 )";
 
     // Keeps all the views to each chapter of the help menu in one place so it's easy going back and forth.
-    const std::string_view HelpText[7] = { HelpText1, HelpText2, HelpText3, HelpText4, HelpText5, HelpText6, HelpText7 };
+    const std::string HELPTEXT[7] = { HELPTEXT1, HELPTEXT2, HELPTEXT3, HELPTEXT4, HELPTEXT5, HELPTEXT6, HELPTEXT7 };
 }
 
 enum GameState {
@@ -255,16 +262,17 @@ struct Hand {
     short bet = 0;
 };
 
+constexpr int DECK_SIZE = 52;
 std::vector<Card> deck;
 
-// Convenience array to be able to generate the deck more easily.
-constexpr std::array<Card::Suits, 4> suitsList = {
+// Convenience array to generate the deck more easily.
+constexpr Card::Suits suitsList[4] = {
     Card::Suits::Spades,
     Card::Suits::Hearts,
     Card::Suits::Diamonds,
     Card::Suits::Clubs
 };
-constexpr std::array<Card::Face, 5> cardFaceList = {
+constexpr Card::Face cardFaceList[5] = {
     Card::Face::NumberedCard,
     Card::Face::Ace,
     Card::Face::Jack,
@@ -307,7 +315,7 @@ static void after_game() {
         }
         else {
 
-            std::cout << TextStuff::InvalidMenuText;
+            std::cout << TextStuff::INVALIDMENUTEXT;
 
         }
 
@@ -436,6 +444,8 @@ static short get_hand_value(Hand& hand) {
 
 // Checks for a pontoon.
 static void pontoon_check(Hand& hand, Hand& banker_hand) {
+    clear_console();
+
     short player_value = get_hand_value(hand);
     short banker_value = get_hand_value(banker_hand);
 
@@ -622,7 +632,7 @@ static void play_hand(Hand(&hands)[4], int current_hand, short& active_hands, in
             break;
         }
         else {
-            std::cout << std::endl << TextStuff::InvalidMenuText;
+            std::cout << std::endl << TextStuff::INVALIDMENUTEXT;
         }
     }
 }
@@ -726,6 +736,21 @@ static void banker_play(Hand(&hands)[4], Hand& banker_hand) {
     }
 }
 
+// Special screen for when your first and only hand busts.
+static void busted(Hand& hand, Hand& banker_hand) {
+    clear_console();
+
+    std::cout << "Your hand:" << std::endl;
+    print_hand(hand, 0, false);
+
+    std::cout << "You busted! ";
+    hand_payout(-hand.bet);
+    std::cout << std::endl;
+
+    after_game();
+    return;
+}
+
 // Checks if the player won or not and handles the aftermath.
 static void win_check(Hand(&hands)[4], Hand& banker_hand, short& active_hands) {
     clear_console();
@@ -796,8 +821,6 @@ static void game_loop() {
     std::cout << std::endl << "You have: " << credits << " credits. How much do you want to bet?" << std::endl;
     betting(hands[0].bet);
 
-    clear_console();
-
     // Deal the cards.
     for (int i = 0; i < 2; i++) {
         hands[0].cards.push_back(pick_card());
@@ -831,6 +854,12 @@ static void game_loop() {
             if (value > 21) {
                 hands[i].done = true;
                 hands[i].busted = true;
+
+                // If there is only one hand then display a special screen when busting.
+                if (active_hands == 1) {
+                    busted(hands[i], banker_hand);
+                    return;
+                }
             }
             else if (value == 21) {
                 hands[i].done = true;
@@ -855,6 +884,7 @@ static void new_game() {
 
     Card card = Card(Card::Suits::Clubs, Card::Face::Ace, 0);
 
+    // Those array let me build the deck more easily.
     for (Card::Suits suit : suitsList) {
 
         for (Card::Face face : cardFaceList) {
@@ -877,7 +907,7 @@ static void new_game() {
                 deck.push_back(card);
                 break;
 
-                // In case of ACEs we default to 11, the value will be changed to 1 during the gameloop if it causes a bust.
+                // In case of ACEs we default to 11, they will be counted as 1 if they cause a bust or when you double.
             case Card::Face::Ace:
                 card = Card(suit, face, 11);
                 deck.push_back(card);
@@ -892,7 +922,7 @@ static void new_game() {
     std::mt19937 rng(rd());
 
     // Shuffle.
-    for (int i = std::ssize(deck) - 1; i >= 1; i--) {
+    for (int i = DECK_SIZE - 1; i >= 1; i--) {
         std::uniform_int_distribution<> distrib(0, i);
 
         int j = distrib(rng);
@@ -908,7 +938,7 @@ static void menu()
 {
     std::string menu_choice;
 
-    std::cout << TextStuff::MenuText;
+    std::cout << TextStuff::MENUTEXT;
 
     while (true) {
 
@@ -932,7 +962,7 @@ static void menu()
         }
         else {
 
-            std::cout << TextStuff::InvalidMenuText;
+            std::cout << TextStuff::INVALIDMENUTEXT;
 
         }
 
@@ -940,7 +970,7 @@ static void menu()
 
 }
 
-// Function that displays the help menu and handles moving between its chapters.
+// Displays the help menu and handles moving between its chapters.
 static void help() {
     int current_chapter = 0;
 
@@ -952,7 +982,7 @@ static void help() {
     while(!quit) {
         clear_console();
         
-        std::cout << TextStuff::HelpText[current_chapter];
+        std::cout << TextStuff::HELPTEXT[current_chapter];
        
         std::cout << std::endl << std::endl << "What do you want to do?" << std::endl;
 
@@ -989,11 +1019,33 @@ static void help() {
                 break;
             }
             else {
-                std::cout << TextStuff::InvalidMenuText;
+                std::cout << TextStuff::INVALIDMENUTEXT;
             }
 
         }
 
+    }
+}
+
+// Displays the about menu.
+static void about() {
+    std::cout << TextStuff::ABOUTTEXT << std::endl << std::endl; 
+
+    std::cout << std::endl << std::endl << "What do you want to do?" << std::endl;
+    std::cout << "(A): Back to Menu" << std::endl;
+    std::cout << "Please input your choice: ";
+
+    std::string choice;
+
+    while (true) {
+        std::getline(std::cin, choice);
+
+        if ((choice == "A" || choice == "a")) {
+            game_state = GameState::Menu;
+            break;
+        } else {
+            std::cout << TextStuff::INVALIDMENUTEXT;
+        }
     }
 }
 
@@ -1024,7 +1076,12 @@ int main()
             case GameState::Help:
                 clear_console();
                 help();
+                break;
 
+            case GameState::About:
+                clear_console();
+                about();
+                break;
         }
     }
 
