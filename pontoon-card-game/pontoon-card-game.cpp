@@ -859,35 +859,39 @@ static void game_loop() {
 
             play_hand(hands, i, active_hands, debt);
 
-            // Check if the player got a 21, busted, or got 5 cards, so that the hand can be locked.
-            short value = get_hand_value(hands[i]);
+            // Check all hands to see if they are done playing, checking them all makes sure that in cases such as splitting a hand
+            // ans then new split hand getting a 21 but not showing up as so until you play with it.
+            for (Hand hand : hands) {
+                
+                // The hand will be locked if it busted, got 21, got a 5 card trick or was forfeited.
+                short value = get_hand_value(hands[i]);
 
-            if (value > 21) {
-                hands[i].done = true;
-                hands[i].busted = true;
+                if (value > 21) {
+                    hands[i].done = true;
+                    hands[i].busted = true;
 
-                // If there is only one hand then display a special screen when busting.
-                if (active_hands == 1) {
-                    busted(hands[i]);
+                    // If there is only one hand then display a special screen when busting.
+                    if (active_hands == 1) {
+                        busted(hands[i]);
+                        return;
+                    }
+                }
+                else if (value == 21) {
+                    hands[i].done = true;
+                    hands[i].goal = true;
+                }
+
+                if (value < 21 && hands[i].cards.size() == 5) {
+                    hands[i].done = true;
+                }
+
+                // Check if the player forfeited on their one and only hand to bring up a special forfeit screen.
+                if (hands[i].forfeited && active_hands == 1) {
+                    forfeited(hands[i]);
                     return;
                 }
             }
-            else if (value == 21) {
-                hands[i].done = true;
-                hands[i].goal = true;
-            }
-
-            if (value < 21 && hands[i].cards.size() == 5) {
-                hands[i].done = true;
-            }
-
-
-            // Check if the player forfeited on their one and only hand to bring up a special forfeit screen.
-            if (hands[i].forfeited && active_hands == 1) {
-                forfeited(hands[i]);
-                return;
-            }
-
+            
             std::cout << std::endl;
         }
     }
