@@ -442,12 +442,14 @@ static short get_hand_value(Hand& hand) {
     return value;
 }
 
-// Checks for a pontoon.
-static void pontoon_check(Hand& hand, Hand& banker_hand) {
+// Checks for a pontoon and returns whether one happened.
+static bool pontoon_check(Hand& hand, Hand& banker_hand) {
     clear_console();
 
     short player_value = get_hand_value(hand);
     short banker_value = get_hand_value(banker_hand);
+
+    bool pontooned = banker_value == 21 || player_value == 21;
 
     // If the banker gets a pontoon they win, regardless of if the player got one too or not. And you also lose double your bet.
     if (banker_value == 21) {
@@ -459,9 +461,6 @@ static void pontoon_check(Hand& hand, Hand& banker_hand) {
         std::cout << "The banker got a pontoon! ";
         hand_payout(-hand.bet * 2);
         std::cout << std::endl;
-
-        after_game();
-        return;
     }
 
     // The player wins if only they got a pontoon. And also earn double their original bet.
@@ -477,10 +476,9 @@ static void pontoon_check(Hand& hand, Hand& banker_hand) {
         std::cout << "You got a pontoon! ";
         hand_payout(hand.bet * 2);
         std::cout << std::endl;
-
-        after_game();
-        return;
     }
+
+    return banker_value == 21 || player_value == 21;
 }
 
 // Picks and returns the next card in the deck.
@@ -545,6 +543,21 @@ static void split_hand(Hand(&hands)[4], short current_hand, short& active_hands)
     hands[active_hands].bet = hands[current_hand].bet;
 
     active_hands++;
+}
+
+// Special screen for when you forfeit on your first and only hand.
+static void forfeited(Hand& hand) {
+    clear_console();
+
+    std::cout << "Your hand:" << std::endl;
+    print_hand(hand, 0, false);
+
+    std::cout << "You forfeited! ";
+    hand_payout(-hand.bet);
+    std::cout << std::endl;
+
+    after_game();
+    return;
 }
 
 // Promts the user to choose what to do with their hand (Stick, Twist, Split, Double, Forfeit, blablabla blebleble).
@@ -665,16 +678,11 @@ static bool is_hand_hard(Hand& hand) {
 static void banker_play(Hand(&hands)[4], Hand& banker_hand) {
     short banker_value = get_hand_value(banker_hand);
 
-    // We need the total bet of the player. Including bets placed on 5 card tricks specifically.
+    // We need the total bet of the player.
     short bet = 0;
-    short trick_bet = 0;
 
     for (Hand hand : hands) {
         bet += hand.bet;
-
-        if (hand.cards.size() == 5 && !hand.busted && !hand.forfeited) {
-            trick_bet += bet;
-        }
     }
 
     // Multiple factors will affect whether the banker will twist or not.
@@ -737,7 +745,7 @@ static void banker_play(Hand(&hands)[4], Hand& banker_hand) {
 }
 
 // Special screen for when your first and only hand busts.
-static void busted(Hand& hand, Hand& banker_hand) {
+static void busted(Hand& hand) {
     clear_console();
 
     std::cout << "Your hand:" << std::endl;
@@ -828,7 +836,10 @@ static void game_loop() {
     }
 
     // Check for pontoons.
-    pontoon_check(hands[0], banker_hand);
+    if (pontoon_check(hands[0], banker_hand)) {
+        after_game();
+        return;
+    }
 
     // Repeat logic for all hands.
     for (int i = 0; i < active_hands; i++) {
@@ -857,7 +868,7 @@ static void game_loop() {
 
                 // If there is only one hand then display a special screen when busting.
                 if (active_hands == 1) {
-                    busted(hands[i], banker_hand);
+                    busted(hands[i]);
                     return;
                 }
             }
@@ -868,6 +879,13 @@ static void game_loop() {
 
             if (value < 21 && hands[i].cards.size() == 5) {
                 hands[i].done = true;
+            }
+
+
+            // Check if the player forfeited on their one and only hand to bring up a special forfeit screen.
+            if (hands[i].forfeited && active_hands == 1) {
+                forfeited(hands[i]);
+                return;
             }
 
             std::cout << std::endl;
