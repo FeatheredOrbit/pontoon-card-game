@@ -124,8 +124,8 @@ A pontoon is an automatic win unless the banker has one too, it's gotten through
     const std::string& HELPTEXT5 = R"(|| The Banker's Turn ||
 
 When you are done playing with all your hands, it will be the banker's turn to play.
-Once its the banker's turn, he will try and get the best possible hand by judging your actions, bets and number of cards per hand.
-He is not immune to busts. )";
+Once its the banker's turn, they will try and get the best possible hand by judging your actions, bets and number of cards per hand.
+They are not immune to busts. )";
 
     const std::string& HELPTEXT6 = R"(|| Win Conditions ||
 
@@ -702,7 +702,7 @@ static void banker_play(Hand(&hands)[4], Hand& banker_hand) {
         if (banker_hand.done) { break; }
 
         // The banker will play more aggressively once the total bet rises to above 150.
-        // He will aim 1 point higher than usual, and will also dare for 5 card tricks more often.
+        // They will aim 1 point higher than usual, and will also dare for 5 card tricks more often.
         bool aggressive = bet >= 150;
 
         short goal_value = 17 + 1 * aggressive;
