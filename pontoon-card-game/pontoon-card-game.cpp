@@ -285,7 +285,7 @@ short credits = 1000;
 
 // I hate how cluttered the console gets.
 static void clear_console() {
-    std::cout << "\x1B[2J\x1B[H" << std::flush;
+    std::cout << "\033[2J\033[3J\033[H" << std::flush;
 }
 
 // Little menu prompt after a game has ended.
@@ -492,6 +492,8 @@ static Card pick_card() {
 
 // Function that handles betting.
 static void betting(short& bet) {
+    std::cout << "You have: " << credits << " credits. How much do you want to bet?" << std::endl;
+
     while (true) {
 
         if (!(std::cin >> bet)) {
@@ -826,7 +828,6 @@ static void game_loop() {
 
     short active_hands = 1;
 
-    std::cout << std::endl << "You have: " << credits << " credits. How much do you want to bet?" << std::endl;
     betting(hands[0].bet);
 
     // Deal the cards.
