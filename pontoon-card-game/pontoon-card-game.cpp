@@ -9,7 +9,7 @@
 #include <format>
 #include <sstream>
 
-// I want this to be cross platform for personal use so I use ifdef. Windows seems to be the only one not using UTF-8 out of the box.
+// I want this to be cross platform for personal use so I use ifdef. Windows seems to be the only one not using utf8 out of the box.
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX // Otherwise it collides with std::numeric_limits::max().
@@ -365,7 +365,7 @@ static void print_hand(Hand& hand, int hand_number, bool banker) {
         std::cout << ")" << std::endl;
     }
 
-    // Finds how many rows there are in the card by counting new lines, this way I can edit the card without having to come back here everytime.
+    // Finds how many rows there are in the card by counting new line characters.
     int num_of_rows = std::count(TextStuff::Card.begin(), TextStuff::Card.end(), '\n') + 1;
 
     // Below I use std::readline, which is easy to use but works by moving characters over from a source to another until it encounters a newline, so the original
